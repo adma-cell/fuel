@@ -61,6 +61,15 @@ test('search finds the obvious things first', () => {
   assert.ok(searchFoods('chipotle chicken', pool).some((f) => f.id === 'cp-chicken'));
 });
 
+test('pasta types and sauces are in and searchable', () => {
+  for (const id of ['tortellini', 'ravioli', 'mac-cheese', 'lasagna', 'marinara', 'alfredo', 'vodka-sauce', 'pesto', 'cfa-sauce', 'canes-sauce']) assert.ok(getFood(id), id);
+  assert.equal(getFood('cfa-sauce').n[0], 140);
+  assert.ok(searchFoods('chick fil a sauce').some((f) => f.id === 'cfa-sauce'));
+  assert.ok(searchFoods('tortellini')[0].id === 'tortellini');
+  assert.ok(searchFoods('alfredo').some((f) => f.id === 'alfredo'));
+  assert.ok(FOODS.filter((f) => f.cat === 'Pasta').length >= 8);
+});
+
 test('restaurant menus have picks and the Chipotle builder is complete', () => {
   assert.ok(MCDONALDS.picks.length >= 3 && PANDA.picks.length >= 3 && CHIPOTLE.picks.length >= 3);
   const stepKeys = CHIPOTLE.steps.map((s) => s.key);

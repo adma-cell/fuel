@@ -4,7 +4,8 @@ import {
   unitsFor, portion, portionGrams, defaultUnit, defaultQty, parseQty, fmtQty,
   ftInToCm, cmToFtIn, lbToKg, kgToLb, parseWeight, fmtWeight,
 } from '../../js/units.js';
-import { getFood } from '../../js/foods.js';
+import { getFood, FOODS } from '../../js/foods.js';
+import { guideHint } from '../../js/units.js';
 
 const chicken = getFood('chk-breast');
 const rice = getFood('rice-white');
@@ -83,4 +84,20 @@ test('height and weight conversions round-trip', () => {
   assert.equal(parseWeight('', 'imperial'), null);
   assert.equal(fmtWeight(185, 'imperial'), '185.0 lb');
   assert.equal(fmtWeight(176.37, 'metric'), '80.0 kg');
+});
+
+test("didn't-measure portions: small < normal < big, with a plain description", () => {
+  const pasta = getFood('pasta');
+  assert.equal(portion(pasta, 1, 'normal portion').kcal, portion(pasta, 1.5, 'cup').kcal);
+  assert.match(guideHint(pasta, 'normal portion'), /1½ cups, a normal plate/);
+  assert.equal(portion(getFood('chk-breast'), 1, 'normal portion').kcal, portion(getFood('chk-breast'), 5, 'oz').kcal);
+  assert.equal(portion(getFood('rice-white'), 1, 'normal portion').kcal, 205);
+  for (const f of FOODS.filter((x) => x.pg)) {
+    const [s, n, b] = ['small portion', 'normal portion', 'big portion'].map((k) => portion(f, 1, k).kcal);
+    assert.ok(s <= n && n <= b, `${f.id}: ${s} ${n} ${b}`);
+    assert.ok(guideHint(f, 'small portion'), f.id);
+  }
+  assert.ok(FOODS.filter((x) => x.pg).length > 60, 'most weighed foods have sizes');
+  assert.equal(getFood('celsius').pg, undefined, 'drinks keep can sizes');
+  assert.equal(guideHint(pasta, 'cup'), null);
 });
