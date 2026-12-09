@@ -1,0 +1,98 @@
+# Fuel
+
+A minimal calorie tracker that runs on your phone as a home-screen web app. You tell it your height, weight, age, goal and activity level. It gives you a daily calorie budget and shows how much you have left on a speedometer.
+
+![Today screen](docs/screens/03-today.png)
+
+## What it does
+
+| Area | Features |
+|---|---|
+| **Today** | Speedometer of calories left, protein / carbs / fat bars, meals grouped by Breakfast / Lunch / Dinner / Snacks, water tracker, day streak, "up next from your plan" card, flip to any day |
+| **Add food** | Search 200+ built-in foods (137 USDA staples and drinks, 65 restaurant items), browse by category, favorites and recents, portion in oz / g / lb / cups / tbsp / pieces with live calories, quick add, make your own foods, edit or delete with undo |
+| **Barcode** | Camera scanner (works on iPhone Safari), product data from Open Food Facts, scanned foods saved so they work offline, type the number if the camera won't cooperate, enter it from the label if the product is unknown |
+| **Eating out** | Chipotle bowl builder (double protein, light/extra toppings, live totals), McDonald's and Panda Express menus, smart picks ranked by what fits your remaining calories |
+| **Plan** | Two rotating weekly menus (swap every week or every 2 weeks) scaled to your calorie and protein goal, one-tap "Log it", grocery list grouped by aisle with raw-meat and dry-rice amounts and checkboxes |
+| **Progress** | Weigh-ins with a smoothed trend line, goal date, last-7-days summary, and an adaptive burn estimate that learns your real metabolism after 2 weeks |
+| **Me** | Your numbers explained, units (imperial / metric), plan rotation, water goal, manage your foods, backup and restore, erase |
+
+Works offline after the first visit. All data stays on your phone.
+
+## How the calorie goal works
+
+1. **Resting burn** uses the Mifflin-St Jeor equation, the most accurate of the common formulas in studies.
+2. **Daily burn** multiplies that by your activity level (1.2 to 1.9).
+3. **Goal** subtracts 500 cal a day for each pound per week you want to lose (3,500 cal per pound).
+4. **Safety rails:** loss pace is capped at 1% of body weight per week, and the goal never drops below 1,500 cal (men) / 1,200 (women). Under 18 it uses 1,800 / 1,500 and caps loss at 1 lb a week, since the formula was built for adults.
+5. **Learns from you:** after 14+ days of weigh-ins and logging most days, it compares what you ate with how your trend weight moved, estimates your real burn, and blends it in (up to 80%). The estimate is clamped to within 25% of the formula so one bad logging week cannot wreck your goal.
+6. **Protein** is 0.8 g per lb of goal weight, fat 27% of calories, carbs the rest.
+
+The formula is usually within about 10% for most people, which is exactly why step 5 exists.
+
+## Put it on your phone
+
+1. Publish the folder with GitHub Pages (below).
+2. On iPhone, open the URL in **Safari**, tap **Share**, then **Add to Home Screen**.
+3. Open it from the home screen icon. The first time you tap Scan, allow camera access.
+
+### GitHub Pages
+
+```bash
+git remote add origin https://github.com/<you>/fuel.git
+git push -u origin main
+```
+
+Then on GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: main / (root) → Save**. After a minute the app is live at `https://<you>.github.io/fuel/`.
+
+When you change files later, bump `VERSION` in `sw.js` so phones pick up the update.
+
+## Run it on a computer
+
+```bash
+npm run serve        # then open http://localhost:8080
+```
+
+Any static file server works. There is no build step and no dependencies to install.
+
+## Tests
+
+```bash
+npm test             # 60 unit tests: math, units, food data, plan, storage, barcode parsing
+npm run test:ui      # 33 browser steps in real Chrome at iPhone size
+```
+
+The browser test clicks through every flow: onboarding, logging, editing, undo, unit switching, custom foods, the Chipotle builder, meal plan, grocery list, weigh-ins, the adaptive burn, metric mode, backup and restore, offline mode, and HTML-injection safety. It fails on any console error. The barcode test plays a video of a real EAN-13 barcode into Chrome's fake camera, so the scanner is tested end to end. The UI test needs Playwright, Chrome, ffmpeg and Pillow.
+
+`node tests/ui/gallery.mjs` regenerates the screenshots in `docs/screens/`.
+
+The data test also checks every food's calories against its own protein, carbs and fat (4/4/9), which catches typos in the database.
+
+## Files
+
+```
+index.html               app shell
+css/app.css              styles (dark, mobile first)
+js/app.js                screens and interactions
+js/calc.js               calorie math, weight trend, adaptive burn
+js/units.js              portions and unit conversion
+js/foods.js              built-in food database + search
+js/restaurants.js        Chipotle builder, McDonald's, Panda Express
+js/plan.js               rotating meal plan + grocery list
+js/barcode.js            camera scanning + Open Food Facts lookup
+js/store.js              saving, backup, restore
+js/vendor/zxing.min.js   barcode decoder (Apache 2.0), bundled for offline use
+sw.js                    offline cache
+manifest.webmanifest     home screen install
+tests/unit/              node:test unit tests
+tests/ui/                Playwright browser tests + screenshot gallery
+PLAN.md                  feature plan and decisions
+```
+
+## Data sources
+
+- Staple foods: USDA FoodData Central (SR Legacy), cooked values unless the name says raw.
+- Packaged foods: [Open Food Facts](https://world.openfoodfacts.org), looked up live by barcode.
+- Restaurants: each chain's published US nutrition info (checked December 2026). In-store portions vary by about 10%.
+- Drinks: brand labels.
+
+No pork in the built-in lists. Fuel is a tracking tool, not medical advice.

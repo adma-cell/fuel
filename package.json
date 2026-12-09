@@ -1,0 +1,14 @@
+{
+  "name": "fuel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal calorie tracker web app (PWA): calories-left gauge, barcode scanning, restaurant picks, rotating meal plan.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:ui": "node tests/ui/run.mjs",
+    "test:all": "npm test && npm run test:ui",
+    "serve": "python3 -m http.server 8080"
+  },
+  "license": "MIT"
+}
