@@ -1,0 +1,486 @@
+// End-to-end UI test in real Chrome at iPhone size. Clicks through every main flow,
+// fails on any console error, and saves screenshots to tests/ui/screens/.
+// Run: npm run test:ui   (needs playwright + chrome; barcode video needs ffmpeg + Pillow)
+import { createRequire } from 'node:module';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
+const shots = path.join(here, 'screens');
+mkdirSync(shots, { recursive: true });
+
+const require = createRequire(import.meta.url);
+let playwright;
+for (const p of ['playwright', '/opt/npm-tools/node_modules/playwright']) {
+  try { playwright = require(p); break; } catch { /* try next */ }
+}
+if (!playwright) { console.error('playwright not found'); process.exit(1); }
+
+const PORT = 8765;
+const BASE = `http://localhost:${PORT}/index.html`;
+const CODE = '5449000000996';
+const video = '/tmp/fuel-barcode.y4m';
+if (!existsSync(video)) execFileSync('python3', [path.join(here, 'make_barcode_video.py'), CODE, video]);
+
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+await new Promise((r) => setTimeout(r, 700));
+
+const browser = await playwright.chromium.launch({
+  executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`],
+});
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  permissions: ['camera'], acceptDownloads: true,
+});
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+
+// Fake Open Food Facts so tests do not depend on the network
+let offCalls = 0;
+await page.route('https://world.openfoodfacts.org/**', async (route) => {
+  offCalls++;
+  const url = route.request().url();
+  const found = url.includes(`/${CODE}.json`);
+  await route.fulfill({
+    status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify(found ? {
+      status: 1,
+      product: { product_name: 'Coca-Cola Original', brands: 'Coca-Cola', serving_size: '330 ml', serving_quantity: 330, nutriments: { 'energy-kcal_100g': 42, proteins_100g: 0, carbohydrates_100g: 10.6, fat_100g: 0 } },
+    } : { status: 0 }),
+  });
+});
+
+let n = 0;
+const results = [];
+async function step(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    n++;
+    const file = `${String(n).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(shots, file) });
+    results.push(`  ✓ ${name} (${Date.now() - t0} ms)`);
+  } catch (err) {
+    await page.screenshot({ path: path.join(shots, `FAIL-${name.replace(/[^a-z0-9]+/gi, '-')}.png`) });
+    results.push(`  ✗ ${name}\n      ${err.message.split('\n').slice(0, 4).join('\n      ')}`);
+    throw err;
+  }
+}
+const text = async (sel) => (await page.locator(sel).first().innerText()).trim();
+const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('fuel.v1')));
+const closeSheet = async () => { await page.locator('.sheet .icon-btn[aria-label="Close"]').click(); await page.waitForTimeout(350); };
+
+let failed = false;
+try {
+  await page.goto(BASE);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+
+  await step('onboarding shows and validates', async () => {
+    await page.getByText('Tell me about you').waitFor();
+    assert.equal(await page.locator('#onboard-save').isDisabled(), true);
+    assert.match(await text('#onboard-result'), /Fill in/);
+  });
+
+  await step('onboarding computes a goal live', async () => {
+    await page.fill('input[name=age]', '22');
+    await page.fill('input[name=ft]', '5');
+    await page.fill('input[name=inch]', '10');
+    await page.fill('input[name=weight]', '200');
+    await page.fill('input[name=goal]', '180');
+    await page.click('[data-activity=moderate]');
+    const r = await text('#onboard-result');
+    assert.match(r, /2,470 cal/, r); // checked by hand: BMR 1911.8 x 1.55 - 500
+    assert.match(r, /Protein 144 g/);
+  });
+
+  await step('aggressive pace gets capped', async () => {
+    await page.locator('.seg button', { hasText: /^2$/ }).click();
+    assert.match(await text('#onboard-result'), /Losing about 2 lb a week/);
+    await page.fill('input[name=weight]', '150');
+    await page.fill('input[name=goal]', '140');
+    assert.match(await text('#onboard-result'), /capped at 1\.5 lb/);
+    await page.fill('input[name=weight]', '200');
+    await page.fill('input[name=goal]', '180');
+    await page.locator('.seg button', { hasText: /^1$/ }).click();
+  });
+
+  await step('save profile lands on Today with the gauge', async () => {
+    await page.click('#onboard-save');
+    await page.locator('.gauge').waitFor();
+    assert.match(await text('.gauge .center'), /2,470\s*calories left/);
+    const s = await state();
+    assert.equal(s.weights.length, 1, 'starting weigh-in saved');
+  });
+
+  await step('search chicken and open portion', async () => {
+    await page.click('#add-food');
+    await page.locator('#food-search').fill('chicken breast');
+    await page.locator('.sheet .item .main', { hasText: 'Chicken breast, skinless, cooked' }).first().click();
+    await page.locator('.portion-kcal').waitFor();
+    assert.equal(await text('.portion-kcal b'), '187'); // 4 oz
+  });
+
+  await step('portion math updates live and survives unit switch', async () => {
+    await page.fill('#qty', '6');
+    assert.equal(await text('.portion-kcal b'), '281');
+    await page.locator('.sheet .chip', { hasText: /^g$/ }).click();
+    assert.equal(await page.inputValue('#qty'), '170');
+    assert.equal(await text('.portion-kcal b'), '281');
+    await page.locator('.sheet .chip', { hasText: /^oz$/ }).click();
+    assert.equal(await page.inputValue('#qty'), '6');
+    await page.fill('#qty', '1/2');
+    assert.equal(await text('.portion-kcal b'), '23');
+    await page.fill('#qty', 'abc');
+    assert.equal(await page.locator('#save-portion').isDisabled(), true);
+    await page.fill('#qty', '6');
+  });
+
+  await step('add to dinner updates gauge and meal card', async () => {
+    await page.locator('.sheet .chips[aria-label=Meal] .chip', { hasText: 'Dinner' }).click();
+    assert.match(await text('#save-portion'), /Add to dinner/);
+    await page.click('#save-portion');
+    await page.waitForTimeout(400);
+    assert.match(await text('[data-meal=dinner]'), /Chicken breast/);
+    assert.match(await text('.gauge .center'), /2,189/);
+    assert.match(await text('.gauge-stats'), /281/);
+  });
+
+  await step('drinks tab quick plus adds in one tap', async () => {
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=drinks]').click();
+    await page.locator('.sheet [data-food=celsius] .add-plus').click();
+    await page.locator('.sheet [data-food=diet-coke] .add-plus').click();
+    await page.waitForTimeout(300);
+    await closeSheet();
+    const s = await state();
+    assert.equal(s.entries.filter((e) => e.ref === 'celsius' || e.ref === 'diet-coke').length, 2);
+  });
+
+  await step('recents and favorites show on the search home', async () => {
+    await page.click('#add-food');
+    await page.locator('.sheet [data-food=chk-breast] .star').first().click();
+    await page.waitForTimeout(200);
+    assert.match(await text('.sheet-body'), /Favorites[\s\S]*Chicken breast[\s\S]*Recent/i);
+    await closeSheet();
+  });
+
+  await step('edit an entry, then delete and undo', async () => {
+    await page.locator('[data-meal=dinner] .item').first().click();
+    await page.fill('#qty', '8');
+    await page.click('#save-portion');
+    await page.waitForTimeout(300);
+    assert.match(await text('[data-meal=dinner]'), /374/); // 226.8 g x 1.65
+    await page.locator('[data-meal=dinner] .item').first().click();
+    await page.locator('.sheet .btn.danger', { hasText: 'Delete' }).click();
+    await page.waitForTimeout(300);
+    assert.match(await text('[data-meal=dinner]'), /Nothing logged/);
+    await page.locator('#toast button', { hasText: 'Undo' }).click();
+    await page.waitForTimeout(300);
+    assert.match(await text('[data-meal=dinner]'), /Chicken breast/);
+  });
+
+  await step('category browse and quick add', async () => {
+    await page.click('#add-food');
+    await page.locator('.cat-grid button', { hasText: 'Lamb' }).click();
+    assert.match(await text('.sheet-body'), /Ground lamb/);
+    await page.locator('.sheet .back', { hasText: 'All categories' }).click();
+    await page.locator('.sheet .btn', { hasText: 'Quick add' }).click();
+    await page.fill('input[name=name]', 'Birthday cake');
+    await page.fill('input[name=kcal]', '350');
+    await page.click('#quick-add-save');
+    await page.waitForTimeout(300);
+    assert.match(await text('#app'), /Birthday cake/);
+  });
+
+  await step('no result offers to create a food, which then logs', async () => {
+    await page.click('#add-food');
+    await page.locator('#food-search').fill('grandmas kibbeh');
+    await page.locator('.sheet .btn', { hasText: 'Create "grandmas kibbeh"' }).click();
+    await page.fill('input[name=serving]', 'piece');
+    await page.fill('input[name=grams]', '80');
+    await page.fill('input[name=kcal]', '200');
+    await page.fill('input[name=p]', '12');
+    await page.click('#create-food-save');
+    await page.locator('.portion-kcal').waitFor();
+    assert.equal(await text('.portion-kcal b'), '200');
+    await page.locator('.sheet .chip', { hasText: /^oz$/ }).click(); // grams make oz possible
+    await page.locator('.sheet .chip', { hasText: /^piece$/ }).click();
+    assert.equal(await text('.portion-kcal b'), '200');
+    await page.click('#save-portion');
+    await page.waitForTimeout(300);
+    const s = await state();
+    assert.ok(s.customFoods.some((f) => f.name === 'grandmas kibbeh' && f.g === true));
+  });
+
+  await step('camera scanner decodes a real barcode end to end', async () => {
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=scan]').click();
+    // fake camera plays a video of EAN-13 5449000000996; ZXing must read it
+    await page.locator('.portion-kcal').waitFor({ timeout: 15000 });
+    assert.match(await text('.sheet-head h2'), /Coca-Cola Original/);
+    assert.equal(await text('.portion-kcal b'), '139'); // 330 ml serving
+    assert.ok(offCalls >= 1);
+    const tracksLive = await page.evaluate(() => [...document.querySelectorAll('video')].some((v) => v.srcObject));
+    assert.equal(tracksLive, false, 'camera released after a scan');
+    await page.click('#save-portion');
+    await page.waitForTimeout(300);
+  });
+
+  await step('no camera: clear message, typed barcode not in database offers label entry', async () => {
+    // From here on pretend there is no camera, so typed codes are tested on their own
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('none'), { name: 'NotFoundError' })); });
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=scan]').click();
+    await page.getByText('No camera found').waitFor();
+    await page.fill('#barcode-input', '012345678905');
+    await page.click('#barcode-lookup');
+    await page.getByText('is not in the Open Food Facts database').waitFor();
+    await page.locator('.sheet .btn', { hasText: 'Enter it from the label' }).click();
+    assert.match(await text('.sheet-body'), /Barcode 012345678905/);
+    await closeSheet();
+  });
+
+  await step('scanned food is cached and works offline', async () => {
+    const before = offCalls;
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=scan]').click();
+    await page.fill('#barcode-input', CODE);
+    await page.click('#barcode-lookup');
+    await page.locator('.portion-kcal').waitFor();
+    assert.equal(offCalls, before, 'no network call for a cached product');
+    await closeSheet();
+  });
+
+  await step('Chipotle picks are ranked and log', async () => {
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=out]').click();
+    await page.locator('[data-chain=chipotle]').click();
+    const body = await text('.sheet-body');
+    assert.match(body, /Lean double-chicken bowl/);
+    assert.match(body, /Fits/);
+    await page.locator('.sheet .card', { hasText: 'Steak salad, no rice' }).locator('button', { hasText: 'Log' }).click();
+    await page.waitForTimeout(300);
+    assert.match(await text('#app'), /Chipotle: Steak salad, no rice/);
+  });
+
+  await step('Chipotle builder: double protein, light rice, guac', async () => {
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=out]').click();
+    await page.locator('[data-chain=chipotle]').click();
+    await page.locator('.sheet .btn', { hasText: 'Build your own bowl' }).click();
+    // default: bowl, white rice, black beans, chicken, pico, lettuce = 0+210+130+180+25+5
+    assert.match(await text('.sheet-foot'), /550 cal/);
+    await page.click('[data-opt=cp-chicken]'); // tap again = double
+    assert.match(await text('.sheet-foot'), /730 cal/);
+    await page.click('[data-opt=cp-white-rice]'); // light rice
+    assert.match(await text('.sheet-foot'), /625 cal/);
+    await page.click('[data-opt=cp-guac]');
+    assert.match(await text('.sheet-foot'), /855 cal/);
+    await page.click('[data-opt=cp-guac]'); // extra guac
+    await page.click('[data-opt=cp-guac]'); // light guac
+    await page.click('[data-opt=cp-guac]'); // off
+    assert.match(await text('.sheet-foot'), /625 cal/);
+    await page.click('#log-bowl');
+    await page.waitForTimeout(300);
+    assert.match(await text('#app'), /Chipotle bowl: double chicken/);
+  });
+
+  await step('McDonald\'s and Panda menus', async () => {
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=out]').click();
+    await page.locator('[data-chain=panda]').click();
+    assert.match(await text('.sheet-body'), /Super Greens \+ Grilled Teriyaki/);
+    await page.locator('.sheet .back').click();
+    await page.locator('[data-chain=mcdonalds]').click();
+    assert.match(await text('.sheet-body'), /Big Mac/);
+    assert.doesNotMatch(await text('.sheet-body'), /Sausage|McRib|Bacon Egg/);
+    await closeSheet();
+  });
+
+  await step('water tracker', async () => {
+    await page.locator('[aria-label="Add a glass"]').click();
+    await page.locator('[aria-label="Add a glass"]').click();
+    await page.locator('[aria-label="Remove a glass"]').click();
+    assert.match(await text('#app'), /1 \/ 8 glasses/);
+  });
+
+  await step('day navigation', async () => {
+    await page.locator('[aria-label="Previous day"]').click();
+    assert.match(await text('.datenav .label'), /Yesterday/);
+    assert.match(await text('[data-meal=lunch]'), /Nothing logged/);
+    await page.locator('.topbar .btn', { hasText: 'Today' }).click();
+    assert.match(await text('.datenav .label'), /Today/);
+  });
+
+  await step('plan: week of meals with log button', async () => {
+    await page.click('a[data-tab=plan]');
+    await page.locator('.plan-meal').first().waitFor();
+    assert.ok((await page.locator('.plan-meal').count()) >= 3);
+    assert.match(await text('#app'), /Menu A/);
+    await page.locator('.day-chips button').nth(6).click();
+    await page.locator('[aria-label="Next week"]').click();
+    assert.match(await text('#app'), /Menu B/);
+  });
+
+  await step('plan: log a planned meal', async () => {
+    await page.locator('[aria-label="Previous week"]').click();
+    const today = await page.evaluate(() => { const d = new Date(); return d.getDate(); });
+    await page.locator('.day-chips button', { hasText: String(today) }).first().click();
+    const before = (await state()).entries.length;
+    await page.locator('.plan-meal').first().locator('button', { hasText: /Log/ }).click();
+    await page.waitForTimeout(300);
+    assert.ok((await state()).entries.length > before);
+  });
+
+  await step('grocery list groups by aisle and checks off', async () => {
+    await page.locator('[data-plantab=grocery]').click();
+    const t = await text('#app');
+    assert.match(t, /Meat & seafood/);
+    assert.match(t, /lb raw/);
+    assert.match(t, /dozen/);
+    await page.locator('[data-grocery]').first().click();
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('.check.done').count(), 1);
+  });
+
+  await step('eating out tab', async () => {
+    await page.locator('[data-plantab=out]').click();
+    const t = await text('#app');
+    assert.match(t, /Chipotle/i);
+    assert.match(t, /Panda Express/i);
+    assert.match(t, /McDonald's/i);
+    assert.ok((await page.locator('#app .card .badge').count()) >= 6, 'fit badges on picks');
+  });
+
+  await step('progress: log weight lowers the goal', async () => {
+    await page.click('a[data-tab=progress]');
+    await page.fill('#weight-input', '196');
+    await page.click('#weight-log');
+    await page.waitForTimeout(300);
+    assert.match(await text('#toast'), /goal now/);
+    assert.match(await text('#app'), /196\.0 lb/);
+  });
+
+  await step('progress: trend chart and adaptive burn with 3 weeks of data', async () => {
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('fuel.v1'));
+      const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      s.weights = [];
+      for (let i = 21; i >= 0; i--) {
+        const d = new Date(); d.setDate(d.getDate() - i);
+        s.weights.push({ date: iso(d), lb: Math.round((200 - (21 - i) * 0.15 + (i % 3) * 0.4) * 10) / 10 });
+        if (i > 0) s.entries.push({ id: 'seed' + i, date: iso(d), meal: 'lunch', name: 'Seed', ref: null, qty: 1, unit: 'serving', kcal: 2100, p: 150, c: 200, f: 70, ts: 1 });
+      }
+      localStorage.setItem('fuel.v1', JSON.stringify(s));
+    });
+    await page.reload();
+    await page.locator('.chart polyline').waitFor();
+    const t = await text('#app');
+    assert.match(t, /Your real burn/);
+    assert.match(t, /cal\/day/);
+    assert.match(t, /Based on 2\d days/);
+  });
+
+  await step('settings: numbers, units toggle to metric', async () => {
+    await page.click('a[data-tab=me]');
+    assert.match(await text('#app'), /Daily goal/);
+    await page.locator('.seg button', { hasText: 'kg, g, cm' }).click();
+    await page.click('a[data-tab=progress]');
+    assert.match(await text('#app'), /kg/);
+    await page.click('#fab');
+    await page.locator('#food-search').fill('chicken breast');
+    assert.match(await text('.sheet [data-food=chk-breast] .sub'), /115 g/);
+    await closeSheet();
+    await page.click('a[data-tab=me]');
+    await page.locator('.seg button', { hasText: 'lb, oz, ft' }).click();
+  });
+
+  await step('settings: edit profile keeps data', async () => {
+    await page.click('#edit-profile');
+    await page.locator('#onboard-save').waitFor();
+    assert.equal(await page.inputValue('input[name=age]'), '22');
+    await page.click('[data-activity=active]');
+    await page.click('#onboard-save');
+    await page.waitForTimeout(300);
+    assert.match(await text('#app'), /very active/i);
+  });
+
+  await step('backup export and import round-trip', async () => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
+    const file = path.join('/tmp', 'fuel-export-test.json');
+    await dl.saveAs(file);
+    const count = (await state()).entries.length;
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('fuel.v1')); s.entries = []; localStorage.setItem('fuel.v1', JSON.stringify(s)); });
+    await page.reload();
+    await page.click('a[data-tab=me]');
+    await page.setInputFiles('#import-file', file);
+    await page.locator('.sheet .btn', { hasText: 'Replace' }).click();
+    await page.waitForTimeout(300);
+    assert.equal((await state()).entries.length, count);
+    writeFileSync('/tmp/fuel-bad.json', '{"nope":true}');
+    await page.setInputFiles('#import-file', '/tmp/fuel-bad.json');
+    await page.waitForTimeout(200);
+    assert.match(await text('#toast'), /does not look like a Fuel backup/);
+  });
+
+  await step('data survives a reload', async () => {
+    await page.click('a[data-tab=today]');
+    const before = await text('.gauge .center');
+    await page.reload();
+    await page.locator('.gauge').waitFor();
+    assert.equal(await text('.gauge .center'), before);
+  });
+
+  await step('works offline after first visit', async () => {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload(); // let the worker control the page
+    await page.waitForTimeout(500);
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator('.gauge').waitFor({ timeout: 8000 });
+    await context.setOffline(false);
+  });
+
+  await step('external text is never injected as HTML', async () => {
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('fuel.v1'));
+      s.entries.push({ id: 'xss', date: s.entries[0] ? s.entries.find((e) => e.id !== 'xss').date : '2026-01-01', meal: 'snack', name: '<img src=x onerror="window.__pwned=1">', ref: null, qty: 1, unit: 'serving', kcal: 1, p: 0, c: 0, f: 0, ts: Date.now() });
+      const today = new Date();
+      s.entries[s.entries.length - 1].date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      localStorage.setItem('fuel.v1', JSON.stringify(s));
+    });
+    await page.reload();
+    await page.locator('.gauge').waitFor();
+    assert.equal(await page.evaluate(() => window.__pwned), undefined);
+    assert.match(await text('[data-meal=snack]'), /<img src=x/);
+  });
+
+  await step('erase all data returns to onboarding', async () => {
+    await page.click('a[data-tab=me]');
+    await page.locator('.btn.danger', { hasText: 'Erase all data' }).click();
+    await page.locator('.sheet .btn.danger', { hasText: 'Erase everything' }).click();
+    await page.getByText('Tell me about you').waitFor();
+  });
+
+  assert.deepEqual(errors, [], 'no console errors');
+  results.push('  ✓ no console errors during the whole run');
+} catch (err) {
+  failed = true;
+  if (errors.length) results.push(`  console errors:\n    ${errors.join('\n    ')}`);
+  results.push(`\nFAILED: ${err.message}`);
+} finally {
+  console.log(results.join('\n'));
+  console.log(`\n${failed ? 'UI tests failed' : `All ${n} UI steps passed`}. Screenshots: tests/ui/screens/`);
+  await browser.close();
+  server.kill();
+  process.exit(failed ? 1 : 0);
+}
