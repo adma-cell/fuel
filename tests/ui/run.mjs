@@ -35,7 +35,7 @@ const browser = await playwright.chromium.launch({
 });
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-  permissions: ['camera'], acceptDownloads: true,
+  permissions: ['camera', 'clipboard-read', 'clipboard-write'], acceptDownloads: true,
 });
 const page = await context.newPage();
 const errors = [];
@@ -186,6 +186,22 @@ try {
     await page.locator('#toast button', { hasText: 'Undo' }).click();
     await page.waitForTimeout(300);
     assert.match(await text('[data-meal=dinner]'), /Chicken breast/);
+  });
+
+  await step("didn't measure: pick a normal plate of tortellini", async () => {
+    await page.click('#add-food');
+    await page.locator('#food-search').fill('tortellini');
+    await page.locator('.sheet .item .main', { hasText: 'Cheese tortellini' }).first().click();
+    await page.locator('.guide-grid').waitFor();
+    await page.click('[data-guide=normal]');
+    assert.equal(await text('.portion-kcal b'), '373'); // 1.5 cups x 108 g x 2.30 cal/g
+    assert.match(await text('.guide-note'), /1½ cups, a normal plate at home/);
+    assert.equal(await page.locator('.guide.on').count(), 1);
+    await page.click('[data-guide=big]');
+    assert.equal(await text('.portion-kcal b'), '621');
+    await page.fill('#qty', '2');
+    assert.equal(await page.locator('.guide.on').count(), 0, 'typing a custom amount unhighlights the size');
+    await closeSheet();
   });
 
   await step('category browse and quick add', async () => {
@@ -390,11 +406,95 @@ try {
     assert.match(t, /Based on 2\d days/);
   });
 
+  await step('friends: share my card (link goes to clipboard)', async () => {
+    await page.locator('#friends').scrollIntoViewIfNeeded();
+    assert.match(await text('#friends'), /Good week/);
+    await page.click('#share-progress');
+    assert.match(await text('#toast'), /Add your name first/);
+    await page.fill('#share-name', 'Mike');
+    await page.locator('#share-name').press('Tab');
+    await page.click('#share-progress');
+    await page.waitForTimeout(300);
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(clip, /Mike's Fuel check-in: \d\/7 days on track/);
+    assert.match(clip, /index\.html#s=[A-Za-z0-9_-]+$/);
+    assert.equal((await state()).me.name, 'Mike');
+  });
+
+  // A friend's card for a good week ending yesterday
+  const friendLink = await page.evaluate(async () => {
+    const m = await import('./js/share.js');
+    const d = new Date(); d.setDate(d.getDate() - 1);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const stats = { logged: 7, onTrack: 6, good: true, days: [2, 2, 2, 1, 2, 2, 2].map((x) => ({ logged: true, onTrack: x === 2 })) };
+    return `${location.origin}${location.pathname}#s=${m.encodeCard(m.buildCard({ me: { id: 'jake1234abcd', name: 'Jake' }, stats, streak: 9, stars: 2, date: iso }))}`;
+  });
+
+  await step('friends: opening a good-week card from a friend earns a star', async () => {
+    await page.goto(friendLink);
+    await page.locator('#card-result').waitFor();
+    assert.match(await text('#card-result'), /You and Jake both had a good week/);
+    assert.match(await text('.friend-card'), /Jake/);
+    assert.match(await text('.friend-card'), /6\/7/);
+    assert.equal(Object.keys((await state()).stars).length, 1);
+    assert.ok(await page.locator('#share-back').isVisible());
+  });
+
+  await step('friends: same card again does not stack stars', async () => {
+    await page.reload();
+    await page.locator('#card-result').waitFor();
+    assert.match(await text('#card-result'), /already earned the star with Jake/);
+    assert.equal(Object.keys((await state()).stars).length, 1);
+  });
+
+  await step('friends: list on Progress and star on Today', async () => {
+    await page.goto(BASE + '#progress');
+    await page.locator('#friends [data-friend]').waitFor();
+    assert.match(await text('#friends'), /Jake/);
+    assert.match(await text('#friends'), /★ 1/);
+    await page.click('a[data-tab=today]');
+    await page.locator('.gauge').waitFor();
+    assert.match(await text('.star-chip'), /★ 1/);
+  });
+
+  await step('friends: paste a card link (the home-screen app path)', async () => {
+    await page.click('a[data-tab=progress]');
+    await page.locator('#paste-card-open').click();
+    await page.fill('#paste-card', 'hey check this out ' + friendLink);
+    await page.click('#paste-card-go');
+    await page.locator('#card-result').waitFor();
+    assert.match(await text('#card-result'), /already earned/);
+    await page.goto(BASE + '#progress');
+    await page.locator('#paste-card-open').click();
+    await page.fill('#paste-card', 'random text');
+    await page.click('#paste-card-go');
+    assert.match(await text('#toast'), /doesn't look like a Fuel card/);
+    await closeSheet();
+  });
+
+  await step('friends: a broken link and a phone without Fuel set up', async () => {
+    await page.goto(BASE + '#s=garbage');
+    assert.match(await text('#app'), /This link is broken/);
+    const fresh = await context.browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+    const p2 = await fresh.newPage();
+    p2.on('pageerror', (e) => errors.push(`pageerror (fresh phone): ${e.message}`));
+    await p2.goto(friendLink);
+    await p2.getByText('Use Fuel already?').waitFor();
+    assert.match(await p2.locator('#app').innerText(), /Jake/);
+    assert.ok(await p2.locator('#copy-card').isVisible());
+    await p2.getByText('Set it up here').click();
+    await p2.getByText('Tell me about you').waitFor();
+    await fresh.close();
+    await page.goto(BASE + '#progress');
+  });
+
   await step('settings: numbers, units toggle to metric', async () => {
     await page.click('a[data-tab=me]');
+    await page.getByText('Your numbers').waitFor();
     assert.match(await text('#app'), /Daily goal/);
     await page.locator('.seg button', { hasText: 'kg, g, cm' }).click();
     await page.click('a[data-tab=progress]');
+    await page.getByText('Log weight').first().waitFor();
     assert.match(await text('#app'), /kg/);
     await page.click('#fab');
     await page.locator('#food-search').fill('chicken breast');
