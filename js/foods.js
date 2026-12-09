@@ -11,7 +11,7 @@ const S = (id, name, cat, n, u = { serving: 1 }, tags = [], src = 'Label') =>
 
 export const CATEGORIES = [
   'Chicken', 'Beef', 'Lamb', 'Seafood & other protein', 'Eggs & dairy',
-  'Rice, grains & bread', 'Pizza', 'Vegetables', 'Fruit', 'Snacks, nuts & sauces', 'Drinks',
+  'Rice, grains & bread', 'Pasta', 'Pizza', 'Vegetables', 'Fruit', 'Snacks & nuts', 'Sauces & dressings', 'Drinks',
 ];
 
 export const FOODS = [
@@ -75,7 +75,6 @@ export const FOODS = [
   W('rice-jasmine', 'Jasmine rice, cooked', 'Rice, grains & bread', [129, 2.9, 28, 0.2], { cup: 160 }, 'cup', 1),
   W('rice-basmati', 'Basmati rice, cooked', 'Rice, grains & bread', [121, 3.5, 25.2, 0.4], { cup: 163 }, 'cup', 1),
   W('quinoa', 'Quinoa, cooked', 'Rice, grains & bread', [120, 4.4, 21.3, 1.9], { cup: 185 }, 'cup', 1),
-  W('pasta', 'Pasta, cooked', 'Rice, grains & bread', [158, 5.8, 30.9, 0.9], { cup: 140 }, 'cup', 1),
   W('oats', 'Oats, dry (rolled)', 'Rice, grains & bread', [379, 13.2, 67.7, 6.5], { cup: 81 }, 'cup', 0.5),
   W('bread-ww', 'Whole wheat bread', 'Rice, grains & bread', [252, 12.4, 42.7, 3.5], { slice: 32 }, 'slice', 2),
   W('bread-white', 'White bread', 'Rice, grains & bread', [266, 8.9, 49.4, 3.3], { slice: 28 }, 'slice', 2),
@@ -86,6 +85,38 @@ export const FOODS = [
   W('potato', 'Potato, baked with skin', 'Rice, grains & bread', [93, 2.5, 21.2, 0.1], { 'medium potato': 173, cup: 122 }, 'medium potato', 1),
   W('sweet-potato', 'Sweet potato, baked', 'Rice, grains & bread', [90, 2, 20.7, 0.2], { 'medium potato': 114, cup: 200 }, 'medium potato', 1),
   W('fries-home', 'French fries (oven or air fried)', 'Rice, grains & bread', [172, 2.7, 27, 6.2], { cup: 70 }, 'oz', 3),
+
+  // ---- Pasta (cooked) ----
+  W('pasta', 'Pasta (spaghetti, penne, rotini), cooked', 'Pasta', [158, 5.8, 30.9, 0.9], { cup: 140 }, 'cup', 1.5),
+  W('pasta-ww', 'Whole wheat pasta, cooked', 'Pasta', [149, 6, 30, 1.7], { cup: 140 }, 'cup', 1.5),
+  W('egg-noodles', 'Egg noodles, cooked', 'Pasta', [138, 4.5, 25.2, 2.1], { cup: 160 }, 'cup', 1),
+  W('tortellini', 'Cheese tortellini, cooked', 'Pasta', [230, 10.1, 35.3, 5.4], { cup: 108, piece: 4.5 }, 'cup', 1.5),
+  W('ravioli', 'Cheese ravioli, cooked', 'Pasta', [210, 9, 31, 5.5], { cup: 120, ravioli: 14 }, 'cup', 1),
+  W('mac-cheese', 'Mac and cheese (boxed, made with milk and butter)', 'Pasta', [175, 5, 24, 6.5], { cup: 200 }, 'cup', 1),
+  W('spaghetti-meat', 'Spaghetti with beef meat sauce', 'Pasta', [132, 6.6, 17, 4.1], { cup: 248 }, 'cup', 1.5),
+  W('lasagna', 'Beef lasagna', 'Pasta', [150, 8.5, 14, 6.6], { 'piece (3x4 in)': 250, cup: 240 }, 'piece (3x4 in)', 1),
+  W('garlic-bread', 'Garlic bread', 'Pasta', [350, 8, 42, 16], { slice: 50 }, 'slice', 1),
+  W('parmesan', 'Parmesan, grated', 'Pasta', [420, 28.4, 13.9, 27.8], { tbsp: 5, cup: 80 }, 'tbsp', 2),
+  S('ramen', 'Instant ramen (1 package, with seasoning)', 'Pasta', [380, 9, 52, 14], { package: 1 }),
+
+  // ---- Sauces & dressings ----
+  W('marinara', 'Marinara / pasta sauce (jarred, typical)', 'Sauces & dressings', [56, 1.6, 8, 2], { cup: 250 }, 'cup', 0.5),
+  W('marinara-oil', 'Marinara, olive oil style (Rao\'s type)', 'Sauces & dressings', [80, 1.6, 4.8, 5.6], { cup: 250 }, 'cup', 0.5),
+  W('alfredo', 'Alfredo sauce (jarred, typical)', 'Sauces & dressings', [148, 3.3, 4.9, 13.1], { cup: 244 }, 'cup', 0.25),
+  W('vodka-sauce', 'Vodka sauce (jarred, typical)', 'Sauces & dressings', [80, 2, 6.4, 4.8], { cup: 250 }, 'cup', 0.5),
+  W('pesto', 'Basil pesto', 'Sauces & dressings', [330, 5, 5, 32], { tbsp: 15, cup: 240 }, 'tbsp', 2),
+  S('cfa-sauce', 'Chick-fil-A Sauce', 'Sauces & dressings', [140, 0, 6, 13], { container: 1 }, ['chick fil a', 'cfa']),
+  S('cfa-polynesian', 'Chick-fil-A Polynesian Sauce', 'Sauces & dressings', [110, 0, 13, 6], { container: 1 }, ['chick fil a', 'cfa']),
+  S('cfa-honey-mustard', 'Chick-fil-A Honey Mustard Sauce', 'Sauces & dressings', [50, 0, 10, 1], { container: 1 }, ['chick fil a', 'cfa']),
+  S('cfa-ranch', 'Chick-fil-A Garden Herb Ranch Sauce', 'Sauces & dressings', [100, 1, 1, 10], { container: 1 }, ['chick fil a', 'cfa']),
+  S('cfa-buffalo', 'Chick-fil-A Zesty Buffalo Sauce', 'Sauces & dressings', [25, 0, 1, 2.5], { container: 1 }, ['chick fil a', 'cfa']),
+  S('cfa-bbq', 'Chick-fil-A Barbeque Sauce', 'Sauces & dressings', [45, 0, 11, 0], { container: 1 }, ['chick fil a', 'cfa']),
+  S('cfa-sriracha', 'Chick-fil-A Sweet & Spicy Sriracha Sauce', 'Sauces & dressings', [45, 0, 11, 0], { container: 1 }, ['chick fil a', 'cfa']),
+  S('canes-sauce', 'Raising Cane\'s Sauce', 'Sauces & dressings', [190, 0, 6, 19], { cup: 1 }, ['canes']),
+  W('buffalo-sauce', 'Buffalo hot sauce', 'Sauces & dressings', [40, 0.5, 2, 3.5], { tbsp: 16 }, 'tbsp', 2),
+  W('honey-mustard', 'Honey mustard (bottled)', 'Sauces & dressings', [310, 1, 23, 24], { tbsp: 15 }, 'tbsp', 2),
+  W('soy-sauce', 'Soy sauce', 'Sauces & dressings', [53, 8, 4.9, 0.6], { tbsp: 16 }, 'tbsp', 1),
+  W('italian-dressing', 'Italian dressing', 'Sauces & dressings', [240, 0.4, 11, 21], { tbsp: 15 }, 'tbsp', 2),
 
   // ---- Pizza (no pork toppings) ----
   W('pizza-cheese', 'Cheese pizza, regular crust', 'Pizza', [266, 11.4, 33.3, 9.7], { 'slice (14 in)': 107 }, 'slice (14 in)', 2),
@@ -127,24 +158,24 @@ export const FOODS = [
   W('watermelon', 'Watermelon', 'Fruit', [30, 0.6, 7.6, 0.2], { cup: 152 }, 'cup', 2),
   W('pineapple', 'Pineapple', 'Fruit', [50, 0.5, 13.1, 0.1], { cup: 165 }, 'cup', 1),
 
-  // ---- Snacks, nuts & sauces ----
-  W('pb', 'Peanut butter', 'Snacks, nuts & sauces', [588, 25, 20, 50], { tbsp: 16 }, 'tbsp', 2),
-  W('almonds', 'Almonds', 'Snacks, nuts & sauces', [579, 21.2, 21.6, 49.9], { 'almond': 1.2 }, 'oz', 1),
-  W('olive-oil', 'Olive oil', 'Snacks, nuts & sauces', [884, 0, 0, 100], { tbsp: 13.5, tsp: 4.5 }, 'tbsp', 1),
-  W('honey', 'Honey', 'Snacks, nuts & sauces', [304, 0.3, 82.4, 0], { tbsp: 21 }, 'tbsp', 1),
-  W('ketchup', 'Ketchup', 'Snacks, nuts & sauces', [101, 1, 27.4, 0.1], { tbsp: 17 }, 'tbsp', 1),
-  W('ranch', 'Ranch dressing', 'Snacks, nuts & sauces', [430, 1.3, 6, 44.5], { tbsp: 15 }, 'tbsp', 2),
-  W('mayo', 'Mayonnaise', 'Snacks, nuts & sauces', [680, 1, 0.6, 75], { tbsp: 13.8 }, 'tbsp', 1),
-  W('salsa', 'Salsa', 'Snacks, nuts & sauces', [36, 1.5, 7, 0.2], { tbsp: 16 }, 'tbsp', 2),
-  W('hummus', 'Hummus', 'Snacks, nuts & sauces', [166, 7.9, 14.3, 9.6], { tbsp: 15 }, 'tbsp', 2),
-  W('sour-cream', 'Sour cream', 'Snacks, nuts & sauces', [198, 2.4, 4.6, 19.4], { tbsp: 12 }, 'tbsp', 2),
-  W('bbq-sauce', 'BBQ sauce', 'Snacks, nuts & sauces', [172, 0.8, 40.8, 0.6], { tbsp: 17 }, 'tbsp', 2),
-  W('teriyaki', 'Teriyaki sauce', 'Snacks, nuts & sauces', [89, 5.9, 15.6, 0], { tbsp: 18 }, 'tbsp', 1),
-  W('chips', 'Potato chips', 'Snacks, nuts & sauces', [536, 7, 53, 34.6], { 'small bag (1 oz)': 28 }, 'small bag (1 oz)', 1),
-  W('popcorn', 'Popcorn, air popped', 'Snacks, nuts & sauces', [387, 12.9, 77.8, 4.5], { cup: 8 }, 'cup', 3),
-  W('dark-choc', 'Dark chocolate (70%)', 'Snacks, nuts & sauces', [598, 7.8, 45.9, 42.6], { square: 10 }, 'square', 2),
-  S('protein-bar', 'Protein bar (typical, 20 g protein)', 'Snacks, nuts & sauces', [200, 20, 22, 7], { bar: 1 }),
-  S('rice-cake', 'Rice cake, plain', 'Snacks, nuts & sauces', [35, 0.7, 7.3, 0.3], { cake: 1 }),
+  // ---- Snacks & nuts (sauces have their own section) ----
+  W('pb', 'Peanut butter', 'Snacks & nuts', [588, 25, 20, 50], { tbsp: 16 }, 'tbsp', 2),
+  W('almonds', 'Almonds', 'Snacks & nuts', [579, 21.2, 21.6, 49.9], { 'almond': 1.2 }, 'oz', 1),
+  W('olive-oil', 'Olive oil', 'Sauces & dressings', [884, 0, 0, 100], { tbsp: 13.5, tsp: 4.5 }, 'tbsp', 1),
+  W('honey', 'Honey', 'Sauces & dressings', [304, 0.3, 82.4, 0], { tbsp: 21 }, 'tbsp', 1),
+  W('ketchup', 'Ketchup', 'Sauces & dressings', [101, 1, 27.4, 0.1], { tbsp: 17 }, 'tbsp', 1),
+  W('ranch', 'Ranch dressing', 'Sauces & dressings', [430, 1.3, 6, 44.5], { tbsp: 15 }, 'tbsp', 2),
+  W('mayo', 'Mayonnaise', 'Sauces & dressings', [680, 1, 0.6, 75], { tbsp: 13.8 }, 'tbsp', 1),
+  W('salsa', 'Salsa', 'Sauces & dressings', [36, 1.5, 7, 0.2], { tbsp: 16 }, 'tbsp', 2),
+  W('hummus', 'Hummus', 'Sauces & dressings', [166, 7.9, 14.3, 9.6], { tbsp: 15 }, 'tbsp', 2),
+  W('sour-cream', 'Sour cream', 'Sauces & dressings', [198, 2.4, 4.6, 19.4], { tbsp: 12 }, 'tbsp', 2),
+  W('bbq-sauce', 'BBQ sauce', 'Sauces & dressings', [172, 0.8, 40.8, 0.6], { tbsp: 17 }, 'tbsp', 2),
+  W('teriyaki', 'Teriyaki sauce', 'Sauces & dressings', [89, 5.9, 15.6, 0], { tbsp: 18 }, 'tbsp', 1),
+  W('chips', 'Potato chips', 'Snacks & nuts', [536, 7, 53, 34.6], { 'small bag (1 oz)': 28 }, 'small bag (1 oz)', 1),
+  W('popcorn', 'Popcorn, air popped', 'Snacks & nuts', [387, 12.9, 77.8, 4.5], { cup: 8 }, 'cup', 3),
+  W('dark-choc', 'Dark chocolate (70%)', 'Snacks & nuts', [598, 7.8, 45.9, 42.6], { square: 10 }, 'square', 2),
+  S('protein-bar', 'Protein bar (typical, 20 g protein)', 'Snacks & nuts', [200, 20, 22, 7], { bar: 1 }),
+  S('rice-cake', 'Rice cake, plain', 'Snacks & nuts', [35, 0.7, 7.3, 0.3], { cake: 1 }),
 
   // ---- Drinks: energy, soda, protein ----
   S('celsius', 'Celsius (12 oz)', 'Drinks', [10, 0, 2, 0], { can: 1, 'fl oz': 1 / 12 }, ['energy', 'zero']),
@@ -174,6 +205,76 @@ export const FOODS = [
   S('core-power', 'Fairlife Core Power 26 g (14 oz)', 'Drinks', [170, 26, 8, 4.5], { bottle: 1 }, ['protein']),
   S('premier', 'Premier Protein shake (11 oz)', 'Drinks', [160, 30, 4, 3], { bottle: 1 }, ['protein']),
 ];
+
+// ---------------- "I didn't measure" portions ----------------
+// Small / Normal / Big for when you ate it without measuring. Sizes are amounts a dietitian
+// would call a small, typical and large helping, with a hand or plate picture to compare.
+// Each entry: [size, hint], where size is cups (c), oz of weight (oz) or tbsp/tsp.
+export const PORTION_GUIDES = {
+  meat: { small: [{ oz: 3 }, 'palm of your hand'], normal: [{ oz: 5 }, 'a full chicken breast'], big: [{ oz: 8 }, 'a big steak, two palms'] },
+  rice: { small: [{ c: 0.5 }, 'half a fist'], normal: [{ c: 1 }, 'about the size of your fist'], big: [{ c: 2 }, 'a big bowl'] },
+  pasta: { small: [{ c: 1 }, 'a side portion'], normal: [{ c: 1.5 }, 'a normal plate at home'], big: [{ c: 2.5 }, 'a restaurant plate or seconds'] },
+  veg: { small: [{ c: 0.5 }, 'half a fist'], normal: [{ c: 1 }, 'about the size of your fist'], big: [{ c: 2 }, 'half your plate'] },
+  leafy: { small: [{ c: 1 }, 'a handful'], normal: [{ c: 2 }, 'a side salad'], big: [{ c: 4 }, 'a big salad bowl'] },
+  pastaSauce: { small: [{ c: 0.25 }, 'a light coating'], normal: [{ c: 0.5 }, 'one ladle'], big: [{ c: 1 }, 'extra saucy'] },
+  condiment: { small: [{ tbsp: 1 }, 'about your thumb tip'], normal: [{ tbsp: 2 }, 'a ping pong ball'], big: [{ tbsp: 4 }, 'two ping pong balls'] },
+  fat: { small: [{ tsp: 1 }, 'a fingertip'], normal: [{ tbsp: 1 }, 'about your thumb'], big: [{ tbsp: 2 }, 'two thumbs'] },
+  nuts: { small: [{ oz: 0.5 }, 'a few pieces'], normal: [{ oz: 1 }, 'a small handful'], big: [{ oz: 2 }, 'a big handful'] },
+};
+
+const KIND_BY_ID = {
+  'rice-white': 'rice', 'rice-brown': 'rice', 'rice-jasmine': 'rice', 'rice-basmati': 'rice', quinoa: 'rice', oats: null,
+  pasta: 'pasta', 'pasta-ww': 'pasta', 'egg-noodles': 'pasta', tortellini: 'pasta', ravioli: 'pasta', 'mac-cheese': 'pasta', 'spaghetti-meat': 'pasta',
+  spinach: 'leafy', romaine: 'leafy', iceberg: 'leafy', 'salad-mix': 'leafy',
+  marinara: 'pastaSauce', 'marinara-oil': 'pastaSauce', alfredo: 'pastaSauce', 'vodka-sauce': 'pastaSauce',
+  'olive-oil': 'fat', butter: 'fat', almonds: 'nuts', pb: 'condiment',
+  'beef-jerky': null, avocado: null, 'stir-fry-veg': 'veg', 'fries-home': null,
+};
+
+function kindFor(food) {
+  if (!food.g) return null;
+  if (food.id in KIND_BY_ID) return KIND_BY_ID[food.id];
+  if (['Chicken', 'Beef', 'Lamb', 'Seafood & other protein'].includes(food.cat)) return 'meat';
+  if (food.cat === 'Vegetables') return food.u && food.u.cup ? 'veg' : null;
+  if (food.cat === 'Sauces & dressings') return 'condiment';
+  return null;
+}
+
+/** Grams for one guide size, or null if this food can't express it (e.g. no cup weight). */
+function guideGrams(food, size) {
+  if (size.oz) return size.oz * 28.349523125;
+  const cup = food.u && food.u.cup;
+  const tbsp = (food.u && food.u.tbsp) || (cup ? cup / 16 : null);
+  if (size.c) return cup ? size.c * cup : null;
+  if (size.tbsp) return tbsp ? size.tbsp * tbsp : null;
+  if (size.tsp) return (food.u && food.u.tsp) || (tbsp ? tbsp / 3 : null);
+  return null;
+}
+
+const sizeText = (size) => {
+  const q = (n) => ({ 0.25: '¼', 0.5: '½', 1.5: '1½', 2.5: '2½' }[n] || String(n));
+  if (size.oz) return `${q(size.oz)} oz`;
+  if (size.c) return `${q(size.c)} cup${size.c > 1 ? 's' : ''}`;
+  if (size.tbsp) return `${q(size.tbsp)} tbsp`;
+  return `${q(size.tsp)} tsp`;
+};
+
+/** Attach food.pg = { 'small portion': { g, hint }, ... } to every food that has a guide. */
+export function attachGuide(food) {
+  const kind = kindFor(food);
+  if (!kind) return food;
+  const guide = PORTION_GUIDES[kind];
+  const pg = {};
+  for (const [label, [size, hint]] of Object.entries(guide)) {
+    const g = guideGrams(food, size);
+    if (!g) return food; // all three sizes or none
+    pg[`${label} portion`] = { g: Math.round(g * 10) / 10, hint: `${sizeText(size)}, ${hint}` };
+  }
+  food.pg = pg;
+  food.pgKind = kind;
+  return food;
+}
+FOODS.forEach(attachGuide);
 
 const byId = new Map(FOODS.map((f) => [f.id, f]));
 export const getFood = (id) => byId.get(id) || null;

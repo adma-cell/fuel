@@ -18,6 +18,9 @@ export function emptyState() {
     favorites: [],
     planStart: null,
     grocery: {},
+    friends: [],
+    stars: {},
+    me: { id: uid(), name: '' },
     createdAt: todayISO(),
   };
 }
@@ -63,12 +66,13 @@ export function migrate(data) {
   const base = emptyState();
   if (!data || typeof data !== 'object') return base;
   const out = { ...base, ...data, settings: { ...base.settings, ...(data.settings || {}) } };
-  for (const k of ['entries', 'weights', 'customFoods', 'recents', 'favorites']) {
+  for (const k of ['entries', 'weights', 'customFoods', 'recents', 'favorites', 'friends']) {
     if (!Array.isArray(out[k])) out[k] = [];
   }
-  for (const k of ['water', 'grocery']) {
+  for (const k of ['water', 'grocery', 'stars']) {
     if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   }
+  if (!out.me || typeof out.me !== 'object' || typeof out.me.id !== 'string') out.me = { id: uid(), name: '' };
   out.v = VERSION;
   return out;
 }
@@ -96,7 +100,9 @@ export function importJSON(text) {
 }
 
 // ---------- entries ----------
-export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+export function uid() {
+  return Math.random().toString(36).slice(2, 10).padEnd(8, '0') + Date.now().toString(36).slice(-4);
+}
 
 export function addEntry(state, entry) {
   const e = { id: uid(), ts: Date.now(), ...entry };

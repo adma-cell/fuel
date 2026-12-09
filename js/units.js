@@ -23,6 +23,8 @@ export function unitsFor(food, system = 'imperial') {
   if (food.g) {
     const extra = Object.entries(food.u || {});
     for (const [key, grams] of extra) list.push({ key, factor: grams / 100 });
+    // "I didn't measure" sizes: small / normal / big portion
+    for (const [key, { g }] of Object.entries(food.pg || {})) list.push({ key, factor: g / 100, guide: true });
     const weights = system === 'metric' ? ['g', 'kg', 'oz', 'lb'] : ['oz', 'g', 'lb', 'kg'];
     for (const key of weights) list.push({ key, factor: WEIGHT_UNITS[key] / 100 });
     // tbsp / tsp derived from cup when not given explicitly
@@ -34,6 +36,11 @@ export function unitsFor(food, system = 'imperial') {
     for (const [key, servings] of Object.entries(units)) list.push({ key, factor: servings });
   }
   return list;
+}
+
+/** Description for a guide portion ("1½ cups, a normal plate at home"), or null. */
+export function guideHint(food, unitKey) {
+  return (food.pg && food.pg[unitKey] && food.pg[unitKey].hint) || null;
 }
 
 export function factorFor(food, unitKey, system) {

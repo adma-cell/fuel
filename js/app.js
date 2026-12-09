@@ -5,7 +5,7 @@ import {
   todayISO, addDays, parseISO, daysBetween, maxPace,
 } from './calc.js';
 import {
-  unitsFor, portion, defaultUnit, defaultQty, parseQty, fmtQty, fmtWeight, parseWeight,
+  unitsFor, portion, defaultUnit, defaultQty, parseQty, fmtQty, fmtWeight, parseWeight, guideHint,
   ftInToCm, cmToFtIn, lbToKg, kgToLb,
 } from './units.js';
 import { FOODS, CATEGORIES, getFood, searchFoods } from './foods.js';
@@ -15,6 +15,9 @@ import {
 import { dayPlan, weekPlan, groceryList, unitLabel } from './plan.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit } from './barcode.js';
 import * as store from './store.js';
+import {
+  weekStats, buildCard, encodeCard, decodeCard, receiveCard, starCount, starsWith, shareText,
+} from './share.js';
 
 // ------------------------------------------------------------------ state
 let state = store.load();
@@ -126,6 +129,12 @@ function route() {
   const name = ALIASES[raw] || raw;
   const tabbar = document.getElementById('tabbar');
   const app = document.getElementById('app');
+  if (location.hash.startsWith('#s=')) {
+    tabbar.hidden = !state.profile;
+    for (const a of tabbar.querySelectorAll('a[data-tab]')) a.classList.toggle('on', a.dataset.tab === 'progress');
+    app.replaceChildren(renderFriendCard(location.hash.slice(3)));
+    return;
+  }
   if (!state.profile) {
     tabbar.hidden = true;
     put(app, renderOnboarding());
@@ -216,7 +225,9 @@ function renderToday() {
       h('div', { class: 'label' }, niceDate(viewDate), h('small', { text: isToday ? shortDate(viewDate) : 'Tap Today to jump back' })),
       h('button', { 'aria-label': 'Next day', text: '›', onclick: () => { viewDate = addDays(viewDate, 1); rerender(); } }),
     ),
-    isToday ? h('div', { class: 'small muted', text: streakText() })
+    isToday ? h('div', { class: 'row', style: { gap: '8px' } },
+      starCount(state) ? h('a', { class: 'star-chip num', href: '#progress', 'aria-label': `${starCount(state)} stars`, text: `★ ${starCount(state)}` }) : null,
+      h('div', { class: 'small muted', text: streakText() }))
       : h('button', { class: 'btn sm', text: 'Today', onclick: () => { viewDate = todayISO(); rerender(); } }),
   );
 
@@ -533,8 +544,11 @@ function portionView(food, { qty, unit, entry = null } = {}) {
   const kcalEl = h('b', { class: 'num' });
   const pills = h('div', { class: 'macro-pills' });
   const input = h('input', { type: 'text', inputmode: 'decimal', value: draft.qtyText, 'aria-label': 'Amount', id: 'qty',
-    oninput: (e) => { draft.qtyText = e.target.value; update(); } });
+    oninput: (e) => { draft.qtyText = e.target.value; update(); if (guideUnits.length) drawUnits(); } });
   const unitSel = h('div', { class: 'chips', 'aria-label': 'Unit' });
+  const guideUnits = units.filter((u) => u.guide);
+  const guideSel = h('div', { class: 'guide-grid', 'aria-label': 'Portion size' });
+  const guideNote = h('div', { class: 'small muted guide-note' });
   const quickQty = h('div', { class: 'quick-qty' });
   const saveBtn = h('button', { class: 'btn primary block', id: 'save-portion' });
 
@@ -551,7 +565,18 @@ function portionView(food, { qty, unit, entry = null } = {}) {
     saveBtn.textContent = entry ? 'Save changes' : `Add to ${MEALS.find((m) => m.key === draft.meal).label.toLowerCase()}`;
   }
   function drawUnits() {
-    put(unitSel, ...units.map((u) => h('button', {
+    // "Didn't measure?" sizes: one tap sets 1 small / normal / big portion
+    put(guideSel, ...guideUnits.map((u) => {
+      const n = portion(food, 1, u.key, sys());
+      const on = draft.unit === u.key && parseQty(draft.qtyText) === 1;
+      return h('button', {
+        class: `guide${on ? ' on' : ''}`, 'data-guide': u.key.split(' ')[0],
+        onclick: () => { draft.unit = u.key; draft.qtyText = '1'; input.value = '1'; drawUnits(); update(); },
+      }, h('b', { text: cap(u.key.split(' ')[0]) }), h('span', { class: 'num', text: `${fmt(n.kcal)} cal` }));
+    }));
+    const hint = guideHint(food, draft.unit);
+    put(guideNote, hint ? `${cap(draft.unit)}: ${hint}` : guideUnits.length ? 'Tap a size if you didn\'t measure.' : '');
+    put(unitSel, ...units.filter((u) => !u.guide || u.key === draft.unit).map((u) => h('button', {
       class: `chip${u.key === draft.unit ? ' on' : ''}`, text: u.key,
       onclick: () => {
         // keep the same amount of food when switching units
@@ -614,6 +639,7 @@ function portionView(food, { qty, unit, entry = null } = {}) {
       h('button', { 'aria-label': 'More', text: '+', onclick: () => step(1) }),
     ),
     quickQty,
+    guideUnits.length ? [h('span', { class: 'label', text: 'Didn\'t measure? Pick a size' }), guideSel, guideNote] : null,
     h('span', { class: 'label', text: 'Unit' }),
     unitSel,
     h('span', { class: 'label', text: 'Meal' }),
@@ -994,7 +1020,173 @@ function renderProgress() {
       ),
       weekBars(last7.slice().reverse(), intake, t.target),
     ),
+    friendsSection(),
     weighInList(s),
+  );
+}
+
+// ------------------------------------------------------------------ FRIENDS + STARS
+const PENDING_KEY = 'fuel.pendingCard';
+function takePendingCard() {
+  try { const t = localStorage.getItem(PENDING_KEY); localStorage.removeItem(PENDING_KEY); return t; } catch { return null; }
+}
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+
+/** Your card right now. Ends today if today is already on track, otherwise yesterday. */
+function myCard() {
+  const t = targetsFor();
+  const intake = store.dailyIntake(state);
+  const today = todayISO();
+  const todayStats = weekStats(intake, t.target, today);
+  const end = todayStats.days[6].onTrack ? today : addDays(today, -1);
+  const stats = weekStats(intake, t.target, end);
+  const first = state.weights[0];
+  const days = [...new Set(state.entries.map((e) => e.date))];
+  const card = buildCard({
+    me: state.me, stats, streak: streak(days), stars: starCount(state), date: end,
+    weightChange: state.settings.shareWeight && first ? t.current - first.lb : null,
+  });
+  return { card, stats };
+}
+
+function shareLink(card) {
+  return `${location.origin}${location.pathname}#s=${encodeCard(card)}`;
+}
+
+function weekDots(t, big = false) {
+  const labels = ['On track', 'Logged, off goal', 'Not logged'];
+  return h('div', { class: `dots${big ? ' big' : ''}`, role: 'img', 'aria-label': [...t].map((x) => labels[2 - +x]).join(', ') },
+    [...t].map((x) => h('i', { class: x === '2' ? 'on' : x === '1' ? 'meh' : '' })));
+}
+
+async function shareProgress() {
+  if (!(state.me.name || '').trim()) { toast('Add your name first'); const n = document.getElementById('share-name'); if (n) n.focus(); return; }
+  const { card } = myCard();
+  const url = shareLink(card);
+  const text = shareText(card);
+  try {
+    if (navigator.share && !inFrame) { await navigator.share({ title: 'Fuel check-in', text, url }); return; }
+  } catch (err) { if (err && err.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Link copied. Paste it in a text to your friend.'); } catch {
+    openSheet(() => ({ title: 'Your share link', body: h('div', {}, h('p', { class: 'small muted', text: 'Copy this and text it to your friend.' }), h('textarea', { class: 'share-box', readonly: true, rows: 5, text: `${text}\n${url}` })) }), { short: true });
+  }
+}
+
+function pasteCardSheet() {
+  const input = h('textarea', { class: 'share-box', rows: 4, placeholder: 'Paste the link your friend sent', id: 'paste-card' });
+  const go = () => {
+    const m = String(input.value).match(/#s=([A-Za-z0-9_-]+)/) || String(input.value).trim().match(/^([A-Za-z0-9_-]{20,})$/);
+    if (!m || !decodeCard(m[1])) { toast('That doesn\'t look like a Fuel card link'); return; }
+    closeSheet();
+    location.hash = `#s=${m[1]}`;
+  };
+  openSheet(() => ({
+    title: 'Add a friend\'s card',
+    body: h('div', {},
+      h('p', { class: 'small muted', text: 'Copy the link your friend texted you, then paste it here.' }),
+      input,
+      navigator.clipboard && navigator.clipboard.readText ? h('button', { class: 'btn block', style: { marginTop: '8px' }, text: 'Paste from clipboard', onclick: async () => {
+        try { input.value = await navigator.clipboard.readText(); go(); } catch { toast('Long-press the box and tap Paste'); }
+      } }) : null,
+    ),
+    foot: h('button', { class: 'btn primary block', text: 'Add card', id: 'paste-card-go', onclick: go }),
+    focus: '#paste-card',
+  }), { short: true });
+}
+
+function friendsSection() {
+  const { card, stats } = myCard();
+  const total = starCount(state);
+  const nameInput = h('input', { type: 'text', id: 'share-name', maxlength: 24, placeholder: 'Your first name', value: state.me.name || '', autocomplete: 'given-name',
+    onchange: (e) => { state.me.name = e.target.value.trim().slice(0, 24); persist(); } });
+  const friends = state.friends.slice().sort((a, b) => (b.cards.at(-1)?.d || '').localeCompare(a.cards.at(-1)?.d || ''));
+  return h('section', { class: 'card stack', id: 'friends' },
+    h('div', { class: 'row between' },
+      h('h2', { style: { margin: 0 }, text: 'Friends and stars' }),
+      h('span', { class: 'star-chip num', text: `★ ${total}` })),
+    h('p', { class: 'small muted', style: { margin: 0 }, text: `A good week is 5 of 7 days logged and on track (between ${Math.round(80)}% and ${105}% of your goal). Swap cards with a friend: if you both had a good week, you each earn a star.` }),
+    h('div', { class: 'my-card' },
+      h('div', { class: 'row between' }, h('b', { text: 'Your week' }), h('span', { class: `badge${stats.good ? '' : ' over'}`, text: stats.good ? 'Good week' : `${stats.onTrack}/7 on track` })),
+      weekDots(card.t, true),
+      h('div', { class: 'small muted', text: `${stats.logged} days logged · ${card.s} day streak` }),
+    ),
+    h('label', { class: 'label', for: 'share-name', text: 'Your name on the card' }),
+    nameInput,
+    h('label', { class: 'toggle-row' },
+      h('input', { type: 'checkbox', checked: !!state.settings.shareWeight, onchange: (e) => { state.settings.shareWeight = e.target.checked; persist(); } }),
+      h('span', { text: 'Include my weight change (off by default)' })),
+    h('div', { class: 'grid2' },
+      h('button', { class: 'btn primary', id: 'share-progress', text: 'Share progress', onclick: shareProgress }),
+      h('button', { class: 'btn', id: 'paste-card-open', text: 'Paste card', onclick: pasteCardSheet })),
+    friends.length ? h('ul', { class: 'list' }, friends.map((f) => {
+      const last = f.cards.at(-1);
+      return h('li', { class: 'item', 'data-friend': f.id },
+        h('div', { class: 'main' },
+          h('div', { class: 'name', text: f.name }),
+          h('div', { class: 'sub', text: `${niceDate(last.d)} · ${last.o}/7 on track · ${last.s} day streak` }),
+          weekDots(last.t)),
+        h('span', { class: 'star-chip num', title: 'Stars earned together', text: `★ ${starsWith(state, f.id)}` }),
+        h('button', { class: 'icon-btn', 'aria-label': `Remove ${f.name}`, text: '✕', onclick: () => confirmSheet(`Remove ${f.name}? Stars you already earned stay.`, 'Remove', () => {
+          state.friends = state.friends.filter((x) => x.id !== f.id); persist(); rerender();
+        }) }));
+    })) : h('p', { class: 'small faint', style: { margin: 0 }, text: 'No friends yet. Share your card and ask them to send theirs back.' }),
+  );
+}
+
+function renderFriendCard(token) {
+  const card = decodeCard(token);
+  const back = h('a', { class: 'back', href: state.profile ? '#progress' : '#today', text: '‹ Back' });
+  if (!card) {
+    return h('div', {}, h('div', { class: 'topbar' }, back),
+      h('section', { class: 'card' }, h('h2', { text: 'This link is broken' }), h('p', { class: 'muted', text: 'It may have been cut off when it was copied. Ask your friend to share it again.' })));
+  }
+  const cardView = h('section', { class: 'card friend-card' },
+    h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'big', text: card.n }), h('div', { class: 'small muted', text: `Week ending ${parseISO(card.d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` })),
+      h('span', { class: 'star-chip num', text: `★ ${card.k}` })),
+    weekDots(card.t, true),
+    h('div', { class: 'stat-grid', style: { marginTop: '12px' } },
+      h('div', { class: 'stat' }, h('b', { class: 'num', text: `${card.o}/7` }), h('span', { text: 'Days on track' })),
+      h('div', { class: 'stat' }, h('b', { class: 'num', text: String(card.s) }), h('span', { text: 'Day streak' })),
+      card.c != null ? h('div', { class: 'stat' }, h('b', { class: 'num', text: `${card.c > 0 ? '+' : ''}${card.c} lb` }), h('span', { text: 'Since starting' })) : null,
+      h('div', { class: 'stat' }, h('b', { text: card.g ? 'Good week' : 'Keep going' }), h('span', { text: 'This week' })),
+    ),
+  );
+
+  // Not the app they track in (iPhone links open Safari, which has separate storage)
+  if (!state.profile) {
+    const link = `${location.origin}${location.pathname}#s=${token}`;
+    return h('div', {}, h('div', { class: 'topbar' }, h('h1', { text: 'Fuel check-in' })), cardView,
+      h('section', { class: 'card stack' },
+        h('h2', { text: 'Use Fuel already?' }),
+        h('p', { class: 'small muted', style: { margin: 0 }, text: 'Copy this card, open Fuel from your home screen, go to Progress and tap "Paste card".' }),
+        h('button', { class: 'btn primary block', id: 'copy-card', text: 'Copy card', onclick: async () => {
+          try { await navigator.clipboard.writeText(link); toast('Copied. Now open Fuel from your home screen.'); } catch { toast('Copy the link from your messages instead'); }
+        } }),
+        h('h2', { style: { marginTop: '12px' }, text: 'New to Fuel?' }),
+        h('button', { class: 'btn block', text: 'Set it up here', onclick: () => {
+          try { localStorage.setItem(PENDING_KEY, token); } catch { /* fine */ }
+          location.hash = '#today';
+        } }),
+        isStandalone() ? null : h('p', { class: 'small faint', style: { margin: 0 }, text: 'Tip: after setup, add it to your home screen (Share, then Add to Home Screen).' }),
+      ));
+  }
+
+  const t = targetsFor();
+  const mine = weekStats(store.dailyIntake(state), t.target, card.d);
+  const res = receiveCard(state, card, mine);
+  persist();
+  const banner = {
+    self: ['note', 'This is your own card. Send it to a friend.'],
+    'both-good': ['note celebrate', `You and ${card.n} both had a good week. You each earned a star!`],
+    already: ['note', `You already earned the star with ${card.n} for this week.`],
+    'friend-week': ['note warn', `${card.n} didn't hit a good week yet, so no star this time. Saved to your friends.`],
+    'my-week': ['note warn', `${card.n} had a good week, but you're at ${mine.onTrack}/7 days on track. Get to 5 and open this card again for the star.`],
+  }[res.reason];
+  return h('div', {},
+    h('div', { class: 'topbar' }, back, h('h1', { text: 'Check-in' }), h('span', { style: { width: '50px' } })),
+    h('div', { class: banner[0], id: 'card-result', style: { marginBottom: '12px' }, text: banner[1] }),
+    cardView,
+    res.reason !== 'self' ? h('button', { class: 'btn primary block', id: 'share-back', text: `Send yours back to ${card.n}`, onclick: shareProgress }) : null,
   );
 }
 
@@ -1358,6 +1550,8 @@ function renderOnboarding() {
     location.hash = p ? '#me' : '#today';
     rerender();
     toast(p ? 'Profile saved' : 'All set. Log your first meal!');
+    const pending = takePendingCard();
+    if (!p && pending) location.hash = `#s=${pending}`;
   });
 
   update();

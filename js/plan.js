@@ -184,7 +184,7 @@ export function weekPlan(date, opts) {
 const AISLE = {
   Chicken: 'Meat & seafood', Beef: 'Meat & seafood', Lamb: 'Meat & seafood', 'Seafood & other protein': 'Meat & seafood',
   'Eggs & dairy': 'Dairy & eggs', 'Rice, grains & bread': 'Grains & bread', Pizza: 'Frozen & ready', Vegetables: 'Produce', Fruit: 'Produce',
-  'Snacks, nuts & sauces': 'Pantry & snacks', Drinks: 'Drinks',
+  Pasta: 'Grains & bread', 'Snacks & nuts': 'Pantry & snacks', 'Sauces & dressings': 'Pantry & snacks', Drinks: 'Drinks',
 };
 // Cooked weight -> what to buy. Meats lose about 25% of weight when cooked.
 const RAW_FACTOR = { Chicken: 1.33, Beef: 1.33, Lamb: 1.33, 'Seafood & other protein': 1.25 };
