@@ -13,6 +13,7 @@ import {
   CHAINS, CHIPOTLE, chipotleTotals, chipotleName, comboTotals, rankPicks, allRestaurantItems,
 } from './restaurants.js';
 import { dayPlan, weekPlan, groceryList, unitLabel } from './plan.js';
+import { SCHOOL, SCHOOL_ITEMS, DAILY_SECTIONS, dailyItems, schoolDay, trayFor, getSchoolItem } from './school.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit } from './barcode.js';
 import * as store from './store.js';
 import {
@@ -29,7 +30,7 @@ let viewDate = todayISO();
 let planDay = null;
 let planTab = 'week';
 
-const restItems = allRestaurantItems();
+const restItems = [...SCHOOL_ITEMS, ...allRestaurantItems()];
 const restMap = new Map(restItems.map((i) => [i.id, i]));
 const MEALS = [
   { key: 'breakfast', label: 'Breakfast' },
@@ -299,6 +300,8 @@ function renderToday() {
     } }),
   );
 
+  const schoolCard = schoolTodayCard(viewDate, entries);
+
   // Next planned meal suggestion
   let planCard = null;
   if (isToday) {
@@ -332,7 +335,7 @@ function renderToday() {
     ),
   );
 
-  return h('div', {}, top, gaugeCard, addBtn, quick, planCard, mealsBar, ...mealCards, waterCard);
+  return h('div', {}, top, gaugeCard, addBtn, quick, schoolCard, planCard, mealsBar, ...mealCards, waterCard);
 }
 
 function streakText() {
@@ -538,7 +541,7 @@ function searchTab() {
   const draw = () => {
     const q = addCtx.query.trim();
     if (addCtx.cat) {
-      const pool = addCtx.cat === 'Restaurants' ? restItems : addCtx.cat === 'My foods' ? state.customFoods : FOODS.filter((f) => f.cat === addCtx.cat);
+      const pool = addCtx.cat === 'Restaurants' ? allRestaurantItems() : addCtx.cat === 'School lunch' ? SCHOOL_ITEMS : addCtx.cat === 'My foods' ? state.customFoods : FOODS.filter((f) => f.cat === addCtx.cat);
       put(results, 
         h('button', { class: 'back', text: '‹ All categories', onclick: () => { addCtx.cat = null; draw(); } }),
         h('div', { class: 'section-title', text: addCtx.cat }),
@@ -559,7 +562,7 @@ function searchTab() {
     }
     const favs = state.favorites.map(resolveFood).filter(Boolean);
     const recents = state.recents.map((r) => ({ r, f: resolveFood(r.ref) })).filter((x) => x.f).slice(0, 8);
-    const counts = (c) => (c === 'Restaurants' ? restItems.length : c === 'My foods' ? state.customFoods.length : FOODS.filter((f) => f.cat === c).length);
+    const counts = (c) => (c === 'Restaurants' ? allRestaurantItems().length : c === 'School lunch' ? SCHOOL_ITEMS.length : c === 'My foods' ? state.customFoods.length : FOODS.filter((f) => f.cat === c).length);
     put(results, 
       h('div', { class: 'grid2', style: { marginBottom: '6px' } },
         h('button', { class: 'btn', text: '⚡ Quick add', onclick: () => sheetGo(() => quickAddView('')) }),
@@ -568,7 +571,7 @@ function searchTab() {
       favs.length ? [h('div', { class: 'section-title', text: 'Favorites' }), foodList(favs)] : null,
       recents.length ? [h('div', { class: 'section-title', text: 'Recent' }), foodList(recents.map((x) => x.f), { recent: recents.map((x) => x.r) })] : null,
       h('div', { class: 'section-title', text: 'Browse' }),
-      h('div', { class: 'cat-grid' }, [...CATEGORIES, 'Restaurants', 'My foods'].map((c) => h('button', {
+      h('div', { class: 'cat-grid' }, ['School lunch', ...CATEGORIES, 'Restaurants', 'My foods'].map((c) => h('button', {
         onclick: () => { addCtx.cat = c; draw(); },
       }, c, h('span', { text: `${counts(c)} items` })))),
     );
@@ -929,11 +932,99 @@ function chainsList() {
   const left = remainingFor(viewDate);
   return h('div', {},
     h('p', { class: 'muted small', text: `You have ${fmt(Math.max(0, left))} cal left ${viewDate === todayISO() ? 'today' : niceDate(viewDate).toLowerCase()}. Picks that fit are marked.` }),
-    h('div', { class: 'stack' }, CHAINS.map((c) => h('button', {
+    h('div', { class: 'stack' }, h('button', {
+      class: 'card school-entry', style: { width: '100%', textAlign: 'left', margin: 0 }, 'data-chain': 'school',
+      onclick: () => sheetGo(() => schoolView(viewDate)),
+    }, h('div', { class: 'row between' }, h('b', { text: SCHOOL.name }), h('span', { class: 'muted', text: '›' })),
+    h('div', { class: 'small muted', text: schoolSubtitle(viewDate) })),
+    CHAINS.map((c) => h('button', {
       class: 'card', style: { width: '100%', textAlign: 'left', margin: 0 }, 'data-chain': c.id,
       onclick: () => sheetGo(() => chainView(c)),
     }, h('div', { class: 'row between' }, h('b', { text: c.name }), h('span', { class: 'muted', text: '›' })),
     h('div', { class: 'small muted', text: c.id === 'chipotle' ? 'Bowl builder + healthy bowls' : `${c.items.length} items + smart picks` })))),
+  );
+}
+
+// ------------------------------------------------------------------ SCHOOL LUNCH (BSD 405)
+function schoolSubtitle(date) {
+  const sd = schoolDay(date);
+  if (sd.status === 'menu' && sd.day.main.length) return `${niceDate(date)}: ${sd.day.main.map((id) => getSchoolItem(id).name).join(' or ')}`;
+  if (sd.status === 'break') return `${sd.breakName}. Grill line, pizza and deli menus are still here.`;
+  if (sd.status === 'weekend') return 'No school today. Full menu is still here.';
+  return 'Entrées, grill line, pizza, deli, salad bar and milk';
+}
+
+function trayTotals(items) {
+  return items.reduce((t, x) => ({ kcal: t.kcal + x.n[0], p: t.p + x.n[1], c: t.c + x.n[2], f: t.f + x.n[3] }), { kcal: 0, p: 0, c: 0, f: 0 });
+}
+
+function logTray(items, meal, date, label) {
+  const added = items.map((x) => store.addEntry(state, {
+    date, meal, name: x.name, ref: x.id, qty: 1, unit: 'serving', kcal: x.n[0], p: x.n[1], c: x.n[2], f: x.n[3],
+  }));
+  persist();
+  closeSheet();
+  rerender();
+  toast(`Added ${label} · ${fmt(trayTotals(items).kcal)} cal`, { label: 'Undo', run: () => { added.forEach((e) => store.removeEntry(state, e.id)); persist(); rerender(); } });
+}
+
+function trayCard(mainId, day, date, meal) {
+  const items = trayFor(day, mainId);
+  const t = trayTotals(items);
+  return h('div', { class: 'card', style: { margin: '0 0 8px' }, 'data-tray': mainId },
+    h('div', { class: 'row between' }, h('b', { text: getSchoolItem(mainId).name }), h('span', { class: 'small muted num', text: `${fmt(t.kcal)} cal` })),
+    h('div', { class: 'small muted', text: items.slice(1).map((x) => x.name.toLowerCase()).join(', ') ? `With ${items.slice(1).map((x) => x.name.toLowerCase()).join(', ')}` : '' }),
+    h('div', { class: 'row between', style: { marginTop: '8px' } },
+      h('span', { class: 'small num', text: `P ${Math.round(t.p)} · C ${Math.round(t.c)} · F ${Math.round(t.f)}` }),
+      h('button', { class: 'btn sm primary', text: 'Add tray', onclick: () => logTray(items, meal, date, 'school lunch') }),
+    ),
+  );
+}
+
+function schoolView(date) {
+  const sd = schoolDay(date);
+  const meal = addCtx.meal || 'lunch';
+  const body = h('div', {});
+  body.append(h('p', { class: 'small muted', style: { marginTop: 0 }, text: `${SCHOOL.level} menu (all BSD high schools). ${SCHOOL.official ? 'Numbers from the district\'s digital menu.' : 'Calories are estimates for standard school portions until the official numbers are added.'}` }));
+  if (sd.status === 'menu') {
+    body.append(h('div', { class: 'section-title', style: { marginTop: 0 }, text: `${niceDate(date)}'s lunch` }));
+    if (sd.day.main.length) {
+      body.append(...sd.day.main.map((id) => trayCard(id, sd.day, date, meal)));
+      body.append(h('p', { class: 'small faint', text: 'A tray is the entrée, its sides and a 1% milk. Or add single items below.' }));
+      body.append(foodList([...sd.day.main, ...sd.day.sides].map(getSchoolItem), { quickPlus: true }));
+    } else {
+      body.append(h('div', { class: 'note', text: sd.day.note }));
+    }
+  } else if (sd.status === 'break') {
+    body.append(h('div', { class: 'note', text: `${sd.breakName}: no school lunch. Everything below is the regular daily menu.` }));
+  } else if (sd.status === 'weekend') {
+    body.append(h('div', { class: 'note', text: 'No school lunch on weekends. Everything below is the regular daily menu.' }));
+  } else {
+    body.append(h('div', { class: 'note warn', text: 'This date\'s menu hasn\'t been added yet. The daily options below are served every day.' }));
+  }
+  body.append(h('div', { class: 'section-title', text: 'Sides' }), foodList(['bsd-baked-fries', 'bsd-baked-tots'].map(getSchoolItem), { quickPlus: true }));
+  for (const sec of DAILY_SECTIONS) {
+    body.append(h('div', { class: 'section-title', text: `${sec} (every day)` }), foodList(dailyItems(sec), { quickPlus: true }));
+  }
+  body.append(h('p', { class: 'small faint', style: { marginTop: '14px' }, text: `Menu: ${SCHOOL.source}. Exact nutrition and allergens: the BSD digital menu (My School Menus).` }));
+  return { title: 'School lunch', body };
+}
+
+function schoolTodayCard(date, entries) {
+  if (state.settings.schoolLunch === false) return null;
+  const sd = schoolDay(date);
+  if (sd.status !== 'menu' || !sd.day.main.length) return null;
+  if (entries.some((e) => e.meal === 'lunch')) return null;
+  const items = trayFor(sd.day);
+  const t = trayTotals(items);
+  return h('section', { class: 'card', id: 'school-today' },
+    h('div', { class: 'row between' },
+      h('h2', { style: { margin: 0 }, text: 'School lunch today' }),
+      h('button', { class: 'link', text: 'Menu', onclick: () => { addCtx.meal = 'lunch'; openSheet(() => schoolView(date)); } })),
+    h('div', { class: 'row between', style: { marginTop: '8px' } },
+      h('div', {}, h('div', { style: { fontWeight: 650 }, text: sd.day.main.map((id) => getSchoolItem(id).name).join(' or ') }),
+        h('div', { class: 'small muted num', text: `Tray ${fmt(t.kcal)} cal · ${Math.round(t.p)} g protein${SCHOOL.official ? '' : ' (est.)'}` })),
+      h('button', { class: 'btn sm primary', id: 'school-add-tray', text: 'Add tray', onclick: () => logTray(items, 'lunch', date, 'school lunch') })),
   );
 }
 
@@ -1508,6 +1599,11 @@ function renderSettings() {
       h('span', { class: 'label', text: 'Meal plan rotation' }),
       h('div', { class: 'seg' }, [[1, 'Swap every week'], [2, 'Every 2 weeks']].map(([k, l]) => h('button', {
         class: state.settings.rotationWeeks === k ? 'on' : '', text: l, onclick: () => { state.settings.rotationWeeks = k; persist(); rerender(); },
+      }))),
+      h('span', { class: 'label', text: 'School lunch card on Today (BSD 405 high schools)' }),
+      h('div', { class: 'seg' }, [[true, 'Show'], [false, 'Hide']].map(([k, l]) => h('button', {
+        class: (state.settings.schoolLunch !== false) === k ? 'on' : '', text: l, 'data-school-opt': String(k),
+        onclick: () => { state.settings.schoolLunch = k; persist(); rerender(); },
       }))),
       h('span', { class: 'label', text: 'Water goal (8 oz glasses)' }),
       h('div', { class: 'seg' }, [6, 8, 10, 12].map((k) => h('button', {

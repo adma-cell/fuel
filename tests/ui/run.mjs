@@ -621,6 +621,38 @@ try {
     await page.click('[data-accent-opt=green]');
   });
 
+  await step('BSD school lunch: Today card, add tray, full menu', async () => {
+    const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const p3 = await ctx2.newPage();
+    p3.on('pageerror', (e) => errors.push(`pageerror (school): ${e.message}`));
+    await p3.clock.setFixedTime(new Date('2026-12-08T11:30:00'));
+    await p3.goto(BASE);
+    await p3.evaluate(() => localStorage.setItem('fuel.v1', JSON.stringify({ profile: { sex: 'male', age: 16, heightCm: 178, weightLb: 180, goalLb: 170, activity: 'active', pace: 0.5 }, entries: [] })));
+    await p3.reload();
+    await p3.locator('#school-today').waitFor();
+    assert.match(await p3.locator('#school-today').innerText(), /Teriyaki chicken/);
+    await p3.click('#school-add-tray');
+    await p3.waitForTimeout(300);
+    const lunch = await p3.locator('[data-meal=lunch]').innerText();
+    for (const x of ['Teriyaki chicken', 'Steamed broccoli', 'Sticky brown rice', 'Milk, 1% white']) assert.ok(lunch.includes(x), x);
+    assert.equal(await p3.locator('#school-today').count(), 0, 'card hides once lunch is logged');
+    await p3.click('#fab');
+    await p3.locator('.sheet .seg button[data-tab=out]').click();
+    await p3.locator('[data-chain=school]').click();
+    const menu = await p3.locator('.sheet-body').innerText();
+    assert.match(menu, /Grill line \(every day\)/i);
+    assert.match(menu, /Cheese pizza slice/);
+    assert.match(menu, /estimates/);
+    await p3.locator('.sheet [data-food=bsd-cheese-pizza], .sheet [data-food=bsd-pizza-cheese]').first().locator('.add-plus').click();
+    await p3.waitForTimeout(300);
+    assert.match(await p3.locator('#toast').innerText(), /Cheese pizza slice/);
+    await p3.clock.setFixedTime(new Date('2026-12-12T11:30:00')); // Saturday
+    await p3.reload();
+    await p3.locator('.gauge').waitFor();
+    assert.equal(await p3.locator('#school-today').count(), 0, 'no card on weekends');
+    await ctx2.close();
+  });
+
   await step('data survives a reload', async () => {
     await page.click('a[data-tab=today]');
     const before = await text('.gauge .center');
