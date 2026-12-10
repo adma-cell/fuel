@@ -9,7 +9,7 @@ export function emptyState() {
   return {
     v: VERSION,
     profile: null,
-    settings: { units: 'imperial', rotationWeeks: 1, waterGoal: 8 },
+    settings: { units: 'imperial', rotationWeeks: 1, waterGoal: 8, theme: 'dark', accent: 'green', collapsed: {} },
     entries: [],
     weights: [],
     water: {},
@@ -72,6 +72,9 @@ export function migrate(data) {
   for (const k of ['water', 'grocery', 'stars']) {
     if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   }
+  if (!out.settings.collapsed || typeof out.settings.collapsed !== 'object') out.settings.collapsed = {};
+  if (!['dark', 'light', 'system'].includes(out.settings.theme)) out.settings.theme = 'dark';
+  if (!['green', 'blue', 'purple', 'pink'].includes(out.settings.accent)) out.settings.accent = 'green';
   if (!out.me || typeof out.me !== 'object' || typeof out.me.id !== 'string') out.me = { id: uid(), name: '' };
   out.v = VERSION;
   return out;

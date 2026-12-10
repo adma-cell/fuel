@@ -76,6 +76,24 @@ async function step(name, fn) {
 }
 const text = async (sel) => (await page.locator(sel).first().innerText()).trim();
 const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('fuel.v1')));
+// Simulate a finger drag on an element (real TouchEvents, like an iPhone)
+async function swipe(sel, dy, ms = 150) {
+  await page.evaluate(async ({ sel, dy, ms }) => {
+    const el = document.querySelector(sel);
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + 12;
+    const fire = (type, yy) => {
+      const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: yy });
+      el.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true }));
+    };
+    fire('touchstart', y);
+    for (let i = 1; i <= 6; i++) { await new Promise((res) => setTimeout(res, ms / 6)); fire('touchmove', y + (dy * i) / 6); }
+    fire('touchend', y + dy);
+  }, { sel, dy, ms });
+  await page.waitForTimeout(400);
+}
+const sheetOpen = () => page.evaluate(() => !!document.querySelector('#sheet-root .sheet.open'));
 const closeSheet = async () => { await page.locator('.sheet .icon-btn[aria-label="Close"]').click(); await page.waitForTimeout(350); };
 
 let failed = false;
@@ -530,6 +548,77 @@ try {
     await page.setInputFiles('#import-file', '/tmp/fuel-bad.json');
     await page.waitForTimeout(200);
     assert.match(await text('#toast'), /does not look like a Fuel backup/);
+  });
+
+  await step('meals collapse, remember it, and expand all', async () => {
+    await page.click('a[data-tab=today]');
+    await page.locator('[data-meal=lunch] .meal-toggle').click();
+    assert.equal(await page.locator('[data-meal=lunch].shut').count(), 1);
+    assert.equal(await page.locator('[data-meal=lunch] .list').count(), 0);
+    assert.match(await text('[data-meal=lunch] .meal-toggle'), /\d+ items? · [\d,]+ cal|Empty/);
+    await page.reload();
+    await page.locator('.gauge').waitFor();
+    assert.equal(await page.locator('[data-meal=lunch].shut').count(), 1, 'stays collapsed after reload');
+    await page.click('#toggle-all-meals');
+    assert.equal(await page.locator('.meal.shut').count(), 4);
+    assert.match(await text('#toggle-all-meals'), /Expand all/);
+    await page.locator('[data-meal=snack] .meal-plus').click();
+    assert.match(await text('.sheet-head h2'), /Add to snacks/, 'plus still works when collapsed');
+    await closeSheet();
+    await page.click('#toggle-all-meals');
+    assert.equal(await page.locator('.meal.shut').count(), 0);
+  });
+
+  await step('swipe down closes sheets; small drags and scrolling do not', async () => {
+    await page.click('#add-food');
+    await page.waitForTimeout(350);
+    await swipe('.sheet-head', 30);
+    assert.equal(await sheetOpen(), true, 'a small drag springs back');
+    await swipe('.sheet-head', 220);
+    assert.equal(await sheetOpen(), false, 'a full swipe on the header closes');
+    await page.click('#add-food');
+    await page.waitForTimeout(350);
+    await swipe('.sheet-body', 200);
+    assert.equal(await sheetOpen(), false, 'swiping the body at the top closes');
+    await page.click('#add-food');
+    await page.waitForTimeout(350);
+    await page.evaluate(() => { const b = document.querySelector('.sheet-body'); b.scrollTop = 200; });
+    await swipe('.sheet-body', 200);
+    assert.equal(await sheetOpen(), true, 'scrolled down: a downward drag scrolls instead of closing');
+    await closeSheet();
+  });
+
+  await step('appearance: light mode and accent colors', async () => {
+    await page.click('a[data-tab=me]');
+    await page.locator('#appearance').scrollIntoViewIfNeeded();
+    await page.click('[data-theme-opt=light]');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(244, 245, 247)');
+    await page.click('[data-accent-opt=purple]');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.accent), 'purple');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#7c3aed');
+    await page.reload();
+    await page.locator('#appearance').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', 'theme applied before first paint after reload');
+    await page.click('a[data-tab=today]');
+    await page.locator('.gauge').waitFor();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(shots, 'light-purple-today.png') });
+    await page.click('a[data-tab=me]');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.click('[data-theme-opt=system]');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', 'follows the phone setting live');
+    await page.click('[data-accent-opt=blue]');
+    await page.click('[data-theme-opt=dark]');
+    await page.click('a[data-tab=today]');
+    await page.locator('.gauge').waitFor();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(shots, 'dark-blue-today.png') });
+    await page.click('a[data-tab=me]');
+    await page.click('[data-accent-opt=green]');
   });
 
   await step('data survives a reload', async () => {

@@ -252,24 +252,52 @@ function renderToday() {
     h('button', { class: 'btn', onclick: () => openAdd({ tab: 'drinks' }) }, 'Drinks'),
   );
 
+  const collapsed = state.settings.collapsed || {};
+  const toggleMeal = (key) => {
+    state.settings.collapsed = { ...collapsed, [key]: !collapsed[key] };
+    persist();
+    rerender();
+  };
   const mealCards = MEALS.map((m) => {
     const list = entries.filter((e) => e.meal === m.key);
     const sub = sumEntries(list);
-    return h('section', { class: 'card', 'data-meal': m.key },
-      h('div', { class: 'meal-head' }, h('h3', { text: m.label }), h('span', { class: 'kcal num', text: list.length ? `${fmt(sub.kcal)} cal` : '' })),
-      list.length
-        ? h('ul', { class: 'list' }, list.map((e) => h('li', {},
-          h('button', { class: 'item', style: { width: '100%' }, onclick: () => openEdit(e) },
-            h('div', { class: 'main' },
-              h('div', { class: 'name', text: e.name }),
-              h('div', { class: 'sub', text: `${fmtQty(e.qty)} ${e.unit} · P ${Math.round(e.p)} C ${Math.round(e.c)} F ${Math.round(e.f)}` }),
-            ),
-            h('div', { class: 'cal', text: fmt(e.kcal) }),
-          ))))
-        : h('div', { class: 'empty', text: 'Nothing logged yet' }),
-      h('button', { class: 'meal-add', text: `+ Add to ${m.label.toLowerCase()}`, onclick: () => openAdd({ meal: m.key }) }),
+    const shut = !!collapsed[m.key];
+    const summary = list.length ? `${list.length} item${list.length > 1 ? 's' : ''} · ${fmt(sub.kcal)} cal` : 'Empty';
+    return h('section', { class: `card meal${shut ? ' shut' : ''}`, 'data-meal': m.key },
+      h('div', { class: 'meal-head' },
+        h('button', {
+          class: 'meal-toggle', 'aria-expanded': String(!shut), 'aria-label': `${shut ? 'Show' : 'Hide'} ${m.label}`,
+          onclick: () => toggleMeal(m.key),
+        },
+        h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }),
+        h('h3', { text: m.label }),
+        h('span', { class: 'kcal num', text: summary })),
+        h('button', { class: 'meal-plus', 'aria-label': `Add to ${m.label.toLowerCase()}`, text: '+', onclick: () => openAdd({ meal: m.key }) }),
+      ),
+      shut ? null : [
+        list.length
+          ? h('ul', { class: 'list' }, list.map((e) => h('li', {},
+            h('button', { class: 'item', style: { width: '100%' }, onclick: () => openEdit(e) },
+              h('div', { class: 'main' },
+                h('div', { class: 'name', text: e.name }),
+                h('div', { class: 'sub', text: `${fmtQty(e.qty)} ${e.unit} · P ${Math.round(e.p)} C ${Math.round(e.c)} F ${Math.round(e.f)}` }),
+              ),
+              h('div', { class: 'cal', text: fmt(e.kcal) }),
+            ))))
+          : h('div', { class: 'empty', text: 'Nothing logged yet' }),
+        h('button', { class: 'meal-add', text: `+ Add to ${m.label.toLowerCase()}`, onclick: () => openAdd({ meal: m.key }) }),
+      ],
     );
   });
+  const anyOpen = MEALS.some((m) => !collapsed[m.key]);
+  const mealsBar = h('div', { class: 'row between meals-bar' },
+    h('span', { class: 'section-title', style: { margin: 0 }, text: 'Meals' }),
+    h('button', { class: 'link', id: 'toggle-all-meals', text: anyOpen ? 'Collapse all' : 'Expand all', onclick: () => {
+      state.settings.collapsed = Object.fromEntries(MEALS.map((m) => [m.key, anyOpen]));
+      persist();
+      rerender();
+    } }),
+  );
 
   // Next planned meal suggestion
   let planCard = null;
@@ -304,7 +332,7 @@ function renderToday() {
     ),
   );
 
-  return h('div', {}, top, gaugeCard, addBtn, quick, planCard, ...mealCards, waterCard);
+  return h('div', {}, top, gaugeCard, addBtn, quick, planCard, mealsBar, ...mealCards, waterCard);
 }
 
 function streakText() {
@@ -331,9 +359,63 @@ function openSheet(view, { short = false } = {}) {
   const scrim = h('div', { class: 'scrim', onclick: () => closeSheet() });
   const sheet = h('div', { class: `sheet${short ? ' short' : ''}`, role: 'dialog', 'aria-modal': 'true' });
   put(root, scrim, sheet);
+  attachSwipeToClose(sheet, scrim);
   drawSheet();
   requestAnimationFrame(() => { scrim.classList.add('open'); sheet.classList.add('open'); });
   document.body.style.overflow = 'hidden';
+}
+
+/**
+ * Swipe down to close, like native iPhone sheets. Dragging the header always works; dragging
+ * the body works only when it is scrolled to the top, so normal scrolling never closes it.
+ */
+function attachSwipeToClose(sheet, scrim) {
+  let startY = 0, startT = 0, dy = 0, tracking = false, dragging = false;
+  const body = () => sheet.querySelector('.sheet-body');
+  sheet.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.target;
+    if (t.closest && t.closest('input, textarea, select, .chips, .scanner, .opt-grid')) { tracking = false; return; }
+    const inHead = !!(t.closest && t.closest('.sheet-head'));
+    const b = body();
+    tracking = inHead || !b || b.scrollTop <= 0;
+    dragging = false;
+    dy = 0;
+    startY = e.touches[0].clientY;
+    startT = Date.now();
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!tracking) return;
+    dy = e.touches[0].clientY - startY;
+    if (!dragging) {
+      if (dy > 6) {
+        dragging = true;
+        sheet.style.transition = 'none';
+      } else if (dy < -6) { tracking = false; return; }
+      else return;
+    }
+    if (e.cancelable) e.preventDefault(); // we own this gesture now: no scroll, no bounce
+    const pull = Math.max(0, dy);
+    sheet.style.transform = `translateY(${pull}px)`;
+    scrim.style.opacity = String(Math.max(0, 1 - pull / 400));
+  }, { passive: false });
+  const end = () => {
+    if (!tracking) return;
+    tracking = false;
+    if (!dragging) return;
+    dragging = false;
+    const speed = dy / Math.max(1, Date.now() - startT); // px per ms
+    sheet.style.transition = '';
+    scrim.style.opacity = '';
+    if (dy > 110 || (dy > 40 && speed > 0.6)) {
+      sheet.style.transform = '';
+      closeSheet();
+    } else {
+      sheet.style.transform = ''; // springs back via the CSS transition
+    }
+  };
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
 }
 
 function sheetGo(view) {
@@ -1380,7 +1462,7 @@ function renderSettings() {
     e.target.value = '';
     if (!res.ok) { toast(res.error); return; }
     confirmSheet(`Replace everything on this phone with the backup (${res.state.entries.length} foods logged, ${res.state.weights.length} weigh-ins)?`, 'Replace', () => {
-      state = res.state; persist(); rerender(); toast('Backup restored');
+      state = res.state; persist(); applyAppearance(); rerender(); toast('Backup restored');
     });
   } });
 
@@ -1403,6 +1485,19 @@ function renderSettings() {
       t.paceCapped ? h('div', { class: 'note warn', style: { marginTop: '10px' }, text: `Pace capped at ${t.allowedPace} lb a week (about 1% of your weight). Faster than that mostly costs muscle.` }) : null,
       h('p', { class: 'small muted', text: `${cap(p.sex)}, ${p.age}, ${s === 'metric' ? Math.round(p.heightCm) + ' cm' : `${ht.ft}′${ht.inch}″`}, ${actLabel.toLowerCase()} activity.` }),
       h('button', { class: 'btn block', text: 'Edit profile and goal', id: 'edit-profile', onclick: () => { editingProfile = true; rerenderOnboard(); } }),
+    ),
+    h('section', { class: 'card stack', id: 'appearance' },
+      h('h2', { text: 'Appearance' }),
+      h('span', { class: 'label', text: 'Theme' }),
+      h('div', { class: 'seg' }, [['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => h('button', {
+        class: state.settings.theme === k ? 'on' : '', text: l, 'data-theme-opt': k,
+        onclick: () => { state.settings.theme = k; persist(); applyAppearance(); rerender(); },
+      }))),
+      h('span', { class: 'label', text: 'Accent color' }),
+      h('div', { class: 'swatches' }, ACCENTS.map(([k, l]) => h('button', {
+        class: `swatch${state.settings.accent === k ? ' on' : ''}`, 'data-accent-opt': k, 'aria-label': `${l} accent`, 'aria-pressed': String(state.settings.accent === k),
+        onclick: () => { state.settings.accent = k; persist(); applyAppearance(); rerender(); },
+      }, h('i', { class: `dot-${k}` }), h('span', { text: l })))),
     ),
     h('section', { class: 'card stack' },
       h('h2', { text: 'Preferences' }),
@@ -1440,7 +1535,7 @@ function renderSettings() {
       h('h2', { text: 'About' }),
       h('p', { class: 'small muted', style: { margin: 0 }, text: 'Calorie goal uses the Mifflin-St Jeor equation, then learns from your weigh-ins. Food data: USDA FoodData Central, Open Food Facts and each restaurant\'s published nutrition. This is a tracking tool, not medical advice.' }),
       h('button', { class: 'btn danger block', text: 'Erase all data', onclick: () => confirmSheet('This deletes your profile, food log and weigh-ins from this phone. Save a backup first if you might want it.', 'Erase everything', () => {
-        state = store.emptyState(); persist(); location.hash = '#today'; rerender();
+        state = store.emptyState(); persist(); applyAppearance(); location.hash = '#today'; rerender();
       }) }),
     ),
   );
@@ -1592,7 +1687,25 @@ function renderOnboarding() {
 const _renderSettings = renderSettings;
 routes.me = () => (editingProfile ? renderOnboarding() : _renderSettings());
 
+// ------------------------------------------------------------------ appearance
+const ACCENTS = [['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink']];
+const lightQuery = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+function applyAppearance() {
+  const pref = state.settings.theme || 'dark';
+  const theme = pref === 'system' ? (lightQuery && lightQuery.matches ? 'light' : 'dark') : pref;
+  document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.setAttribute('data-accent', state.settings.accent || 'green');
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f5f7' : '#0d0f12');
+  const bar = document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]');
+  if (bar) bar.setAttribute('content', theme === 'light' ? 'default' : 'black-translucent');
+}
+if (lightQuery && lightQuery.addEventListener) {
+  lightQuery.addEventListener('change', () => { if (state.settings.theme === 'system') applyAppearance(); });
+}
+
 // ------------------------------------------------------------------ boot
+applyAppearance();
 document.getElementById('fab').addEventListener('click', () => openAdd({}));
 window.addEventListener('hashchange', () => { editingProfile = false; route(); window.scrollTo(0, 0); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetStack.length) closeSheet(); });
