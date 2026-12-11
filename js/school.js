@@ -109,3 +109,55 @@ export function trayFor(day, mainId = day.main[0]) {
   if (!mainId) return [];
   return [mainId, ...day.sides, 'bsd-milk-1'].map(getSchoolItem).filter(Boolean);
 }
+
+// ------------------------------------------------------------------ BREAKFAST
+// BSD high school breakfast (December 2026 printed menu: Bellevue, Interlake, Newport, Sammamish).
+// The printed menu has no nutrition, so these are estimates for a standard school breakfast
+// portion of each item. Every breakfast comes with milk and the fruit bar.
+const EST = 'Estimate for a standard school portion. The BSD digital menu (My School Menus) has the exact numbers.';
+const B = (id, name, section, n, na, note = '') => ({
+  id: `bsd-b-${id}`, name, section, n, u: { serving: 1 }, du: 'serving', dq: 1, g: false,
+  cat: 'School breakfast', brand: 'BSD school breakfast', src: 'BSD 405 breakfast menu (estimate)',
+  note: note ? `${EST} ${note}` : EST, tags: ['school', 'bsd', 'breakfast'], x: { na }, xApprox: true,
+});
+
+export const BREAKFAST_ITEMS = [
+  // ---- featured entrée, one per weekday ----
+  B('pancake-bites', 'Whole grain pancake bites', 'Featured', [220, 4, 38, 6], 300),
+  B('waffles', 'Mini maple waffles', 'Featured', [200, 4, 34, 6], 290),
+  B('stuffed-bagels', 'Strawberry and cheese stuffed mini bagels', 'Featured', [260, 9, 38, 8], 300),
+  B('pancake-sausage', 'Pancake-wrapped chicken sausage', 'Featured', [230, 8, 28, 10], 450),
+  B('french-toast', 'French toast', 'Featured', [240, 5, 36, 9], 250),
+  // ---- every day ----
+  B('cereal', 'Whole grain cereal (1 bowl)', 'Every day', [110, 2, 24, 1.5], 180),
+  B('banana-bread', 'Banana bread', 'Every day', [210, 3, 32, 8], 190),
+  B('cinnamon-roll', 'Cinnamon roll (whole grain)', 'Every day', [260, 5, 42, 8], 240),
+  B('oat-bar', 'Oatmeal chocolate chip breakfast bar', 'Every day', [200, 3, 30, 8], 150),
+  B('turkey-melt', 'Turkey sausage, egg and cheese English muffin', 'Every day', [290, 17, 27, 12], 700),
+  B('egg-melt', 'Egg and cheese English muffin', 'Every day', [240, 12, 26, 10], 520),
+  B('parfait', 'Fruit-topped yogurt parfait with bunny crackers', 'Every day', [230, 8, 40, 4], 160),
+];
+const bById = new Map(BREAKFAST_ITEMS.map((x) => [x.id, x]));
+export const getBreakfastItem = (id) => bById.get(id) || getSchoolItem(id);
+
+// Monday..Friday featured entrée
+export const BREAKFAST_WEEK = { 1: 'bsd-b-pancake-bites', 2: 'bsd-b-waffles', 3: 'bsd-b-stuffed-bagels', 4: 'bsd-b-pancake-sausage', 5: 'bsd-b-french-toast' };
+export const breakfastDaily = () => BREAKFAST_ITEMS.filter((x) => x.section === 'Every day');
+
+/**
+ * Breakfast on a date. The featured entrée follows the weekday, so it still works for
+ * school days the lunch menu doesn't cover yet (marked guess: true).
+ * @returns { status: 'menu'|'weekend'|'break', featured?, guess? }
+ */
+export function breakfastDay(iso) {
+  const sd = schoolDay(iso);
+  if (sd.status === 'weekend' || sd.status === 'break') return sd;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dow = new Date(y, m - 1, d, 12).getDay();
+  return { status: 'menu', featured: BREAKFAST_WEEK[dow], guess: sd.status !== 'menu' };
+}
+
+/** Breakfast tray: the pick + 1% milk + a fruit. */
+export function breakfastTray(mainId) {
+  return [mainId, 'bsd-milk-1', 'bsd-fruit'].map(getBreakfastItem).filter(Boolean);
+}

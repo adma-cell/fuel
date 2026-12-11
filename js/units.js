@@ -54,12 +54,20 @@ export function portion(food, qty, unitKey, system) {
   if (factor == null || !Number.isFinite(qty) || qty < 0) return null;
   const m = qty * factor;
   const [kcal, p, c, f] = food.n;
-  return {
+  const out = {
     kcal: Math.round(kcal * m),
     p: round1(p * m),
     c: round1(c * m),
     f: round1(f * m),
   };
+  // Sodium (mg), caffeine (mg) and sugar (g) ride along when the food has them
+  const x = food.x;
+  if (x) {
+    if (x.na != null) out.na = Math.round(x.na * m);
+    if (x.caf != null) out.caf = Math.round(x.caf * m);
+    if (x.sug != null) out.sug = round1(x.sug * m);
+  }
+  return out;
 }
 
 /** Grams in a portion, when knowable (weighed foods only). */

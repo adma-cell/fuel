@@ -1,3 +1,4 @@
+import { PER_SERVING } from './extras.js';
 // Restaurant menus. Values from each chain's published US nutrition info (checked Dec 2026).
 // Restaurant portions vary, so treat these as close estimates. No pork items.
 // n = [kcal, protein, carbs, fat] per item.
@@ -101,7 +102,7 @@ export const CHIPOTLE = {
 
 /** Totals for a Chipotle selection. */
 export function chipotleTotals(sel, portions = {}) {
-  const t = { kcal: 0, p: 0, c: 0, f: 0 };
+  const t = { kcal: 0, p: 0, c: 0, f: 0, na: 0 };
   const parts = [];
   for (const step of CHIPOTLE.steps) {
     const chosen = sel[step.key];
@@ -114,6 +115,7 @@ export function chipotleTotals(sel, portions = {}) {
       t.p += opt.n[1] * m;
       t.c += opt.n[2] * m;
       t.f += opt.n[3] * m;
+      t.na += (PER_SERVING[id]?.na || 0) * m;
       if (opt.n[0] > 0 || step.key === 'base') {
         const label = m === 2 ? `double ${opt.name.toLowerCase()}` : m === 0.5 ? `light ${opt.name.toLowerCase()}` : opt.name.toLowerCase();
         parts.push({ step: step.key, label });
@@ -121,7 +123,7 @@ export function chipotleTotals(sel, portions = {}) {
     }
   }
   const round = (x) => Math.round(x);
-  return { kcal: round(t.kcal), p: round(t.p), c: round(t.c), f: round(t.f), parts };
+  return { kcal: round(t.kcal), p: round(t.p), c: round(t.c), f: round(t.f), na: Math.round(t.na), parts };
 }
 
 export function chipotleName(sel, portions) {
@@ -204,16 +206,19 @@ export const CHAINS = [CHIPOTLE, MCDONALDS, PANDA];
 
 /** Totals for a list of [itemId, qty] using a lookup. */
 export function comboTotals(items, lookup) {
-  const t = { kcal: 0, p: 0, c: 0, f: 0 };
+  const t = { kcal: 0, p: 0, c: 0, f: 0, na: 0, caf: 0 };
   for (const [id, qty] of items) {
     const it = lookup(id);
     if (!it) continue;
+    const x = PER_SERVING[id] || it.x || {};
+    t.na += (x.na || 0) * qty;
+    t.caf += (x.caf || 0) * qty;
     t.kcal += it.n[0] * qty;
     t.p += it.n[1] * qty;
     t.c += it.n[2] * qty;
     t.f += it.n[3] * qty;
   }
-  return { kcal: Math.round(t.kcal), p: Math.round(t.p), c: Math.round(t.c), f: Math.round(t.f) };
+  return { kcal: Math.round(t.kcal), p: Math.round(t.p), c: Math.round(t.c), f: Math.round(t.f), na: Math.round(t.na), caf: Math.round(t.caf) };
 }
 
 /**

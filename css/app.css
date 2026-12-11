@@ -345,3 +345,34 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 :root[data-theme="light"] .card { box-shadow: 0 1px 2px rgba(17, 20, 26, 0.04); }
 .num { white-space: nowrap; }
 [data-tray] .row > .small.num { flex: none; margin-left: 8px; }
+
+/* ---- food insights (v1.6) ---- */
+.portion { position: relative; }
+.corner-badge { position: absolute; top: -4px; right: 0; max-width: 46%; text-align: right; }
+.badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.3; border: 1px solid var(--line); background: var(--card-2); color: var(--muted); }
+.badge.good { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-text); }
+.badge.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-text); }
+.badge.risk { background: var(--over-bg); border-color: color-mix(in srgb, var(--over) 45%, var(--card)); color: var(--over); }
+.insights { list-style: none; margin: -4px 0 14px; padding: 0; display: grid; gap: 6px; }
+.insights li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 14px; }
+.insights li i { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 12px; background: var(--card-2); color: var(--muted); margin-top: 1px; }
+.insights li b { display: block; font-weight: 650; }
+.insights li span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.insights li.good i { background: var(--accent); color: var(--accent-ink); }
+.insights li.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+.insights li.warn i { background: var(--warn); color: #1a1200; }
+.insights li.warn span { color: var(--warn-text); }
+.insights li.risk { background: var(--over-bg); border-color: color-mix(in srgb, var(--over) 45%, var(--card)); }
+.insights li.risk i { background: var(--over); color: #fff; }
+.insights li.risk b { color: var(--over); }
+.insights li.info { padding: 6px 10px; }
+.limits .limit { margin-top: 10px; }
+.limits .limit-label { font-weight: 650; font-size: 14px; }
+.limits .bar { height: 8px; border-radius: 99px; background: var(--card-2); overflow: hidden; margin: 6px 0 4px; }
+.limits .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.limits .limit.warn .bar i { background: var(--warn); }
+.limits .limit.risk .bar i { background: var(--over); }
+.limits .limit.risk b { color: var(--over); }
+.meal-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.portion:has(.corner-badge .badge) .portion-kcal { padding-top: 22px; }
+#school-today .row > .btn { flex: none; margin-left: 10px; }

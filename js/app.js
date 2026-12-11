@@ -13,7 +13,12 @@ import {
   CHAINS, CHIPOTLE, chipotleTotals, chipotleName, comboTotals, rankPicks, allRestaurantItems,
 } from './restaurants.js';
 import { dayPlan, weekPlan, groceryList, unitLabel } from './plan.js';
-import { SCHOOL, SCHOOL_ITEMS, DAILY_SECTIONS, dailyItems, schoolDay, trayFor, getSchoolItem } from './school.js';
+import {
+  SCHOOL, SCHOOL_ITEMS, DAILY_SECTIONS, dailyItems, schoolDay, trayFor, getSchoolItem,
+  BREAKFAST_ITEMS, breakfastDay, breakfastTray, breakfastDaily, getBreakfastItem,
+} from './school.js';
+import { attachExtras } from './extras.js';
+import { foodBadges, caffeineLimit, limitStatus, SODIUM_LIMIT } from './insights.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor, releaseCamera, cameraIsWarm } from './barcode.js';
 import * as store from './store.js';
 import {
@@ -30,8 +35,10 @@ let viewDate = todayISO();
 let planDay = null;
 let planTab = 'week';
 
-const restItems = [...SCHOOL_ITEMS, ...allRestaurantItems()];
+const restItems = attachExtras([...SCHOOL_ITEMS, ...BREAKFAST_ITEMS, ...allRestaurantItems()]);
 const restMap = new Map(restItems.map((i) => [i.id, i]));
+const chainItems = restItems.filter((i) => i.chain);
+const CAT_POOLS = { Restaurants: () => chainItems, 'School lunch': () => SCHOOL_ITEMS, 'School breakfast': () => BREAKFAST_ITEMS, 'My foods': () => state.customFoods };
 const MEALS = [
   { key: 'breakfast', label: 'Breakfast' },
   { key: 'lunch', label: 'Lunch' },
@@ -55,6 +62,32 @@ function targetsFor() {
   });
   const t = computeTargets(p, { currentLb: current, adaptive, today: todayISO() });
   return { ...t, adaptive, current };
+}
+
+// What's been eaten on a date (minus one entry being edited), for food badges
+function dayCtx(date = viewDate, skipId = null) {
+  const t = targetsFor();
+  const day = sumEntries(store.entriesOn(state, date).filter((e) => e.id !== skipId));
+  return { target: t.target, age: state.profile && state.profile.age, day };
+}
+
+/** Badge row for a food portion: a corner verdict plus the full list. */
+function badgeChip(b) {
+  return h('span', { class: `badge ${b.level}`, 'data-badge': b.key, text: b.short });
+}
+function insightList(badges) {
+  if (!badges.length) return null;
+  return h('ul', { class: 'insights', 'aria-label': 'What to know about this food' }, badges.map((b) => h('li', { class: b.level },
+    h('i', { 'aria-hidden': 'true', text: b.level === 'risk' ? '!' : b.level === 'warn' ? '!' : b.level === 'good' ? '✓' : 'i' }),
+    h('div', {}, h('b', { text: b.text }), b.detail ? h('span', { text: b.detail }) : null))));
+}
+
+/** Extra line for the add toast when something crosses a limit. */
+function limitWarning(before, n) {
+  const cafLim = caffeineLimit(state.profile && state.profile.age);
+  if (n.caf && (before.caf || 0) + n.caf > cafLim) return ` Over your ${cafLim} mg caffeine limit today.`;
+  if (n.na && (before.na || 0) <= SODIUM_LIMIT && (before.na || 0) + n.na > SODIUM_LIMIT) return ' Over 2,300 mg sodium today.';
+  return '';
 }
 
 // ------------------------------------------------------------------ DOM helpers
@@ -273,6 +306,8 @@ function renderToday() {
     ),
   );
 
+  const limitsCard = limitsSection(tot);
+
   const addBtn = h('button', { class: 'btn primary add-main', id: 'add-food', onclick: () => openAdd({}) }, '+ Add meal');
   const quick = h('div', { class: 'quick-row' },
     h('button', { class: 'btn', onclick: () => openAdd({ tab: 'scan' }) }, scanIcon(), 'Scan'),
@@ -362,7 +397,33 @@ function renderToday() {
     ),
   );
 
-  return h('div', {}, top, gaugeCard, addBtn, quick, schoolCard, planCard, mealsBar, ...mealCards, waterCard);
+  return h('div', {}, top, gaugeCard, addBtn, quick, schoolCard, planCard, mealsBar, ...mealCards, limitsCard, waterCard);
+}
+
+// Sodium and caffeine for the day, against the limits
+function limitsSection(tot) {
+  const age = state.profile && state.profile.age;
+  const cafLim = caffeineLimit(age);
+  const row = (label, val, limit, unit, id, sub) => {
+    const st = limitStatus(val, limit);
+    return h('div', { class: `limit ${st.level}`, id },
+      h('div', { class: 'row between' },
+        h('span', { class: 'limit-label', text: label }),
+        h('span', { class: 'num small' }, h('b', { text: fmt(val) }), ` / ${fmt(limit)} ${unit}`)),
+      h('div', { class: 'bar' }, h('i', { style: { width: `${Math.min(100, st.pct * 100)}%` } })),
+      sub ? h('div', { class: 'small muted', text: sub }) : null);
+  };
+  const cafSub = tot.caf > cafLim
+    ? `Over the limit. ${age != null && age < 18 ? 'Pediatricians say 100 mg a day max for teens, and no energy drinks.' : 'The FDA puts the safe amount for most adults around 400 mg.'}`
+    : age != null && age < 18 ? 'Teen limit: 100 mg a day (about one cup of coffee)' : 'Adult limit: about 400 mg a day';
+  const naSub = tot.na > SODIUM_LIMIT
+    ? 'Over the 2,300 mg daily limit. Go easy on salty stuff for the rest of the day and drink water.'
+    : tot.naMissing ? `${tot.naMissing} item${tot.naMissing > 1 ? 's' : ''} today ${tot.naMissing > 1 ? 'have' : 'has'} no sodium info, so the real total is higher.` : 'Daily limit for ages 14 and up';
+  return h('section', { class: 'card limits', id: 'limits-card', 'aria-label': 'Sodium and caffeine' },
+    h('h2', { style: { margin: '0 0 6px' }, text: 'Sodium and caffeine' }),
+    row('Sodium', tot.na, SODIUM_LIMIT, 'mg', 'limit-sodium', naSub),
+    row('Caffeine', tot.caf, cafLim, 'mg', 'limit-caffeine', cafSub),
+  );
 }
 
 function streakText() {
@@ -469,6 +530,12 @@ function sheetGo(view) {
   if (!sheetStack.length) return; // sheet already closed (late async result)
   runCleanup();
   sheetStack.push(view);
+  drawSheet();
+}
+function sheetReplace(view) {
+  if (!sheetStack.length) return;
+  runCleanup();
+  sheetStack[sheetStack.length - 1] = view;
   drawSheet();
 }
 function sheetBack() {
@@ -585,7 +652,7 @@ function searchTab() {
   const draw = () => {
     const q = addCtx.query.trim();
     if (addCtx.cat) {
-      const pool = addCtx.cat === 'Restaurants' ? allRestaurantItems() : addCtx.cat === 'School lunch' ? SCHOOL_ITEMS : addCtx.cat === 'My foods' ? state.customFoods : FOODS.filter((f) => f.cat === addCtx.cat);
+      const pool = CAT_POOLS[addCtx.cat] ? CAT_POOLS[addCtx.cat]() : FOODS.filter((f) => f.cat === addCtx.cat);
       put(results, 
         h('button', { class: 'back', text: '‹ All categories', onclick: () => { addCtx.cat = null; draw(); } }),
         h('div', { class: 'section-title', text: addCtx.cat }),
@@ -606,7 +673,7 @@ function searchTab() {
     }
     const favs = state.favorites.map(resolveFood).filter(Boolean);
     const recents = state.recents.map((r) => ({ r, f: resolveFood(r.ref) })).filter((x) => x.f).slice(0, 8);
-    const counts = (c) => (c === 'Restaurants' ? allRestaurantItems().length : c === 'School lunch' ? SCHOOL_ITEMS.length : c === 'My foods' ? state.customFoods.length : FOODS.filter((f) => f.cat === c).length);
+    const counts = (c) => (CAT_POOLS[c] ? CAT_POOLS[c]().length : FOODS.filter((f) => f.cat === c).length);
     put(results, 
       h('div', { class: 'grid2', style: { marginBottom: '6px' } },
         h('button', { class: 'btn', text: '⚡ Quick add', onclick: () => sheetGo(() => quickAddView('')) }),
@@ -615,7 +682,7 @@ function searchTab() {
       favs.length ? [h('div', { class: 'section-title', text: 'Favorites' }), foodList(favs)] : null,
       recents.length ? [h('div', { class: 'section-title', text: 'Recent' }), foodList(recents.map((x) => x.f), { recent: recents.map((x) => x.r) })] : null,
       h('div', { class: 'section-title', text: 'Browse' }),
-      h('div', { class: 'cat-grid' }, ['School lunch', ...CATEGORIES, 'Restaurants', 'My foods'].map((c) => h('button', {
+      h('div', { class: 'cat-grid' }, ['School breakfast', 'School lunch', ...CATEGORIES, 'Restaurants', 'My foods'].map((c) => h('button', {
         onclick: () => { addCtx.cat = c; draw(); },
       }, c, h('span', { text: `${counts(c)} items` })))),
     );
@@ -631,7 +698,7 @@ function searchSvg() {
 
 function foodSub(food, qty, unit) {
   const n = portion(food, qty, unit, sys());
-  return n ? `${fmtQty(qty)} ${unit} · ${fmt(n.kcal)} cal${food.chain ? ` · ${food.chain}` : ''}` : '';
+  return n ? `${fmtQty(qty)} ${unit} · ${fmt(n.kcal)} cal${n.caf ? ` · ${n.caf} mg caffeine` : ''}${food.chain ? ` · ${food.chain}` : ''}` : '';
 }
 
 function foodList(foods, { quickPlus = false, recent = null } = {}) {
@@ -650,10 +717,11 @@ function foodList(foods, { quickPlus = false, recent = null } = {}) {
       ),
       h('button', { class: 'add-plus', 'aria-label': `Add ${food.name}`, text: '+', onclick: () => {
         const n = portion(food, qty, unit, sys());
+        const before = sumEntries(store.entriesOn(state, viewDate));
         const e = store.addEntry(state, { date: viewDate, meal: addCtx.meal, name: food.name, ref: food.id, qty, unit, ...n });
         persist();
         rerender();
-        toast(`Added ${food.name} · ${fmt(n.kcal)} cal`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); persist(); rerender(); } });
+        toast(`Added ${food.name} · ${fmt(n.kcal)} cal.${limitWarning(before, n)}`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); persist(); rerender(); } });
         if (!quickPlus) closeSheet();
       } }),
     );
@@ -672,6 +740,9 @@ function portionView(food, { qty, unit, entry = null } = {}) {
 
   const kcalEl = h('b', { class: 'num' });
   const pills = h('div', { class: 'macro-pills' });
+  const corner = h('div', { class: 'corner-badge', id: 'food-verdict' });
+  const insightsEl = h('div', { id: 'food-insights' });
+  const ctx = dayCtx(viewDate, entry ? entry.id : null);
   const input = h('input', { type: 'text', inputmode: 'decimal', value: draft.qtyText, 'aria-label': 'Amount', id: 'qty',
     oninput: (e) => { draft.qtyText = e.target.value; update(); if (guideUnits.length) drawUnits(); } });
   const unitSel = h('div', { class: 'chips', 'aria-label': 'Unit' });
@@ -689,7 +760,14 @@ function portionView(food, { qty, unit, entry = null } = {}) {
       h('span', { class: 'pill' }, 'Protein ', h('b', { text: n ? `${n.p} g` : '–' })),
       h('span', { class: 'pill' }, 'Carbs ', h('b', { text: n ? `${n.c} g` : '–' })),
       h('span', { class: 'pill' }, 'Fat ', h('b', { text: n ? `${n.f} g` : '–' })),
+      n && n.na != null ? h('span', { class: 'pill' }, 'Sodium ', h('b', { text: `${fmt(n.na)} mg` })) : null,
+      n && n.caf ? h('span', { class: 'pill' }, 'Caffeine ', h('b', { text: `${n.caf} mg` })) : null,
+      n && n.sug != null && n.sug >= 1 ? h('span', { class: 'pill' }, 'Sugar ', h('b', { text: `${Math.round(n.sug)} g` })) : null,
     );
+    const badges = foodBadges(food, n, ctx);
+    put(corner, badges[0] ? badgeChip(badges[0]) : null);
+    put(insightsEl, insightList(badges),
+      food.xApprox && n && n.na != null ? h('p', { class: 'small faint', style: { margin: '6px 2px 0' }, text: 'Sodium is an average for this kind of food. Brands and restaurants vary, so check the label when you have it.' }) : null);
     saveBtn.disabled = !n || parseQty(draft.qtyText) <= 0;
     saveBtn.textContent = entry ? 'Save changes' : `Add to ${MEALS.find((m) => m.key === draft.meal).label.toLowerCase()}`;
   }
@@ -744,6 +822,7 @@ function portionView(food, { qty, unit, entry = null } = {}) {
       return;
     }
     const isRef = !food._combo;
+    const before = sumEntries(store.entriesOn(state, viewDate));
     const e = store.addEntry(state, {
       date: viewDate, meal: draft.meal, name: food.name, ref: isRef ? food.id : null, qty: q, unit: draft.unit,
       base: food._combo ? food.n : undefined, ...n,
@@ -752,15 +831,17 @@ function portionView(food, { qty, unit, entry = null } = {}) {
     persist();
     closeSheet();
     rerender();
-    toast(`Added ${food.name} · ${fmt(n.kcal)} cal`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); persist(); rerender(); } });
+    toast(`Added ${food.name} · ${fmt(n.kcal)} cal.${limitWarning(before, n)}`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); persist(); rerender(); } });
   });
 
   drawUnits();
   update();
   const fav = state.favorites.includes(food.id);
-  const body = h('div', {},
+  const body = h('div', { class: 'portion' },
+    corner,
     h('div', { class: 'portion-kcal' }, kcalEl, h('span', { text: ' cal' })),
     pills,
+    insightsEl,
     h('label', { class: 'label', for: 'qty', text: 'Amount' }),
     h('div', { class: 'qty-row' },
       h('button', { 'aria-label': 'Less', text: '−', onclick: () => step(-1) }),
@@ -837,11 +918,13 @@ function quickAddView(name) {
 function createFoodView({ name = '', barcode = '', existing = null }) {
   const f = existing ? {
     name: existing.name, serving: Object.keys(existing.u)[0] || 'serving', grams: existing.g ? String(Object.values(existing.u)[0] || '') : '',
-    kcal: '', p: '', c: '', f: '',
-  } : { name, serving: '1 serving', grams: '', kcal: '', p: '', c: '', f: '' };
+    kcal: '', p: '', c: '', f: '', na: '', caf: '',
+  } : { name, serving: '1 serving', grams: '', kcal: '', p: '', c: '', f: '', na: '', caf: '' };
   if (existing) {
     const mult = existing.g ? (Object.values(existing.u)[0] || 100) / 100 : 1;
     [f.kcal, f.p, f.c, f.f] = existing.n.map((x) => String(Math.round(x * mult * 10) / 10));
+    if (existing.x && existing.x.na != null) f.na = String(Math.round(existing.x.na * mult));
+    if (existing.x && existing.x.caf != null) f.caf = String(Math.round(existing.x.caf * mult));
   }
   const btn = h('button', { class: 'btn primary block', text: existing ? 'Save food' : 'Save and add', id: 'create-food-save' });
   const valid = () => f.name.trim() && f.kcal !== '' && parseFloat(f.kcal) >= 0;
@@ -857,9 +940,14 @@ function createFoodView({ name = '', barcode = '', existing = null }) {
     const grams = parseFloat(f.grams);
     const label = f.serving.trim() || 'serving';
     const id = existing ? existing.id : barcode ? `b:${barcode}` : `c:${store.uid()}`;
+    const x = {};
+    const scale = grams > 0 ? 100 / grams : 1;
+    if (f.na !== '' && Number.isFinite(+f.na)) x.na = Math.round(+f.na * scale * 10) / 10;
+    if (f.caf !== '' && Number.isFinite(+f.caf)) x.caf = Math.round(+f.caf * scale * 10) / 10;
     const food = grams > 0
       ? { id, name: f.name.trim(), cat: barcode ? 'Scanned' : 'My foods', n: per.map((x) => Math.round((x * 100 / grams) * 10) / 10), g: true, u: { [label]: grams }, du: label, dq: 1, src: 'You', barcode: barcode || undefined }
       : { id, name: f.name.trim(), cat: barcode ? 'Scanned' : 'My foods', n: per, g: false, u: { [label]: 1 }, du: label, dq: 1, src: 'You', barcode: barcode || undefined };
+    if (Object.keys(x).length) food.x = x;
     store.saveCustomFood(state, food);
     persist();
     if (existing) { closeSheet(); rerender(); toast('Food saved'); return; }
@@ -874,6 +962,7 @@ function createFoodView({ name = '', barcode = '', existing = null }) {
       h('div', { class: 'grid2' }, field('serving', 'Serving name', '1 cup', 'text'), field('grams', 'Grams per serving (optional)', '240')),
       field('kcal', 'Calories per serving', '350'),
       h('div', { class: 'grid3' }, field('p', 'Protein g', '30'), field('c', 'Carbs g', '20'), field('f', 'Fat g', '10')),
+      h('div', { class: 'grid2' }, field('na', 'Sodium mg (optional)', '450'), field('caf', 'Caffeine mg (optional)', '0')),
       h('p', { class: 'small faint', text: 'Adding grams lets you log this food in oz or grams later too.' }),
     ),
     foot: btn,
@@ -995,8 +1084,8 @@ function chainsList() {
     h('p', { class: 'muted small', text: `You have ${fmt(Math.max(0, left))} cal left ${viewDate === todayISO() ? 'today' : niceDate(viewDate).toLowerCase()}. Picks that fit are marked.` }),
     h('div', { class: 'stack' }, h('button', {
       class: 'card school-entry', style: { width: '100%', textAlign: 'left', margin: 0 }, 'data-chain': 'school',
-      onclick: () => sheetGo(() => schoolView(viewDate)),
-    }, h('div', { class: 'row between' }, h('b', { text: SCHOOL.name }), h('span', { class: 'muted', text: '›' })),
+      onclick: () => sheetGo(() => (addCtx.meal === 'breakfast' ? breakfastView(viewDate) : schoolView(viewDate))),
+    }, h('div', { class: 'row between' }, h('b', { text: 'BSD 405 school breakfast and lunch' }), h('span', { class: 'muted', text: '›' })),
     h('div', { class: 'small muted', text: schoolSubtitle(viewDate) })),
     CHAINS.map((c) => h('button', {
       class: 'card', style: { width: '100%', textAlign: 'left', margin: 0 }, 'data-chain': c.id,
@@ -1021,7 +1110,7 @@ function trayTotals(items) {
 
 function logTray(items, meal, date, label) {
   const added = items.map((x) => store.addEntry(state, {
-    date, meal, name: x.name, ref: x.id, qty: 1, unit: 'serving', kcal: x.n[0], p: x.n[1], c: x.n[2], f: x.n[3],
+    date, meal, name: x.name, ref: x.id, qty: 1, unit: 'serving', ...portion(x, 1, 'serving', sys()),
   }));
   persist();
   closeSheet();
@@ -1042,10 +1131,50 @@ function trayCard(mainId, day, date, meal) {
   );
 }
 
+function schoolMealSwitch(date, which) {
+  return h('div', { class: 'meal-switch chips', role: 'tablist' },
+    [['breakfast', 'Breakfast'], ['lunch', 'Lunch']].map(([k, l]) => h('button', {
+      class: `chip${which === k ? ' on' : ''}`, role: 'tab', 'aria-selected': String(which === k), 'data-school-meal': k, text: l,
+      onclick: () => { if (which !== k) { addCtx.meal = k; sheetReplace(() => (k === 'breakfast' ? breakfastView(date) : schoolView(date))); } },
+    })));
+}
+
+function breakfastTrayCard(id, date, meal, featured) {
+  const items = breakfastTray(id);
+  const t = trayTotals(items);
+  return h('div', { class: 'card', style: { margin: '0 0 8px' }, 'data-tray': id },
+    h('div', { class: 'row between' }, h('b', { text: getBreakfastItem(id).name }), h('span', { class: 'small muted num', text: `${fmt(t.kcal)} cal` })),
+    h('div', { class: 'small muted', text: `${featured ? 'Today\'s featured breakfast. ' : ''}With 1% milk and a fruit` }),
+    h('div', { class: 'row between', style: { marginTop: '8px' } },
+      h('span', { class: 'small num', text: `P ${Math.round(t.p)} · C ${Math.round(t.c)} · F ${Math.round(t.f)}` }),
+      h('button', { class: 'btn sm primary', text: 'Add tray', onclick: () => logTray(items, meal, date, 'school breakfast') }),
+    ),
+  );
+}
+
+function breakfastView(date) {
+  const bd = breakfastDay(date);
+  const meal = addCtx.meal && addCtx.meal !== 'lunch' ? addCtx.meal : 'breakfast';
+  const body = h('div', {}, schoolMealSwitch(date, 'breakfast'));
+  body.append(h('p', { class: 'small muted', style: { marginTop: 0 }, text: 'Breakfast at Bellevue, Interlake, Newport and Sammamish. Calories are estimates for standard school portions; the district\'s digital menu has the exact numbers.' }));
+  if (bd.status === 'menu') {
+    body.append(h('div', { class: 'section-title', style: { marginTop: 0 }, text: `${niceDate(date)}'s breakfast` }));
+    body.append(breakfastTrayCard(bd.featured, date, meal, true));
+    if (bd.guess) body.append(h('p', { class: 'small faint', text: 'Based on the December weekday rotation. The new month\'s menu may change it.' }));
+  } else {
+    body.append(h('div', { class: 'note', text: bd.status === 'break' ? `${bd.breakName}: no school breakfast. Here's the usual menu.` : 'No school breakfast on weekends. Here\'s the usual menu.' }));
+  }
+  body.append(h('div', { class: 'section-title', text: 'Featured, one per weekday' }), foodList(BREAKFAST_ITEMS.filter((x) => x.section === 'Featured'), { quickPlus: true }));
+  body.append(h('div', { class: 'section-title', text: 'Every day' }), foodList(breakfastDaily(), { quickPlus: true }));
+  body.append(h('div', { class: 'section-title', text: 'Milk and fruit' }), foodList(['bsd-milk-1', 'bsd-milk-choc', 'bsd-fruit'].map(getSchoolItem), { quickPlus: true }));
+  body.append(h('p', { class: 'small faint', style: { marginTop: '14px' }, text: 'Menu: BSD December 2026 high school menu. Every breakfast comes with milk and the fruit bar.' }));
+  return { title: 'School breakfast', body };
+}
+
 function schoolView(date) {
   const sd = schoolDay(date);
-  const meal = addCtx.meal || 'lunch';
-  const body = h('div', {});
+  const meal = addCtx.meal && addCtx.meal !== 'breakfast' ? addCtx.meal : 'lunch';
+  const body = h('div', {}, schoolMealSwitch(date, 'lunch'));
   body.append(h('p', { class: 'small muted', style: { marginTop: 0 }, text: `${SCHOOL.level} menu (BSD high schools, from the Bellevue High digital menu). ${SCHOOL.official ? 'Numbers from the district\'s digital menu.' : 'Calories are estimates for standard school portions until the official numbers are added.'}` }));
   if (sd.status === 'menu') {
     body.append(h('div', { class: 'section-title', style: { marginTop: 0 }, text: `${niceDate(date)}'s lunch` }));
@@ -1073,6 +1202,22 @@ function schoolView(date) {
 
 function schoolTodayCard(date, entries) {
   if (state.settings.schoolLunch === false) return null;
+  const now = new Date();
+  const morning = date === todayISO() && (now.getHours() < 10 || (now.getHours() === 10 && now.getMinutes() < 30));
+  const bd = breakfastDay(date);
+  if (morning && bd.status === 'menu' && !entries.some((e) => e.meal === 'breakfast')) {
+    const items = breakfastTray(bd.featured);
+    const t = trayTotals(items);
+    return h('section', { class: 'card', id: 'school-today', 'data-school-meal': 'breakfast' },
+      h('div', { class: 'row between' },
+        h('h2', { style: { margin: 0 }, text: 'School breakfast today' }),
+        h('button', { class: 'link', text: 'Menu', onclick: () => { addCtx.meal = 'breakfast'; openSheet(() => breakfastView(date)); } })),
+      h('div', { class: 'row between', style: { marginTop: '8px' } },
+        h('div', { style: { flex: '1 1 auto', minWidth: 0 } }, h('div', { style: { fontWeight: 650 }, text: getBreakfastItem(bd.featured).name }),
+          h('div', { class: 'small muted num', text: `With milk and fruit · ${fmt(t.kcal)} cal (est.)` })),
+        h('button', { class: 'btn sm primary', id: 'school-add-tray', text: 'Add tray', onclick: () => logTray(items, 'breakfast', date, 'school breakfast') })),
+    );
+  }
   const sd = schoolDay(date);
   if (sd.status !== 'menu' || !sd.day.main.length) return null;
   if (entries.some((e) => e.meal === 'lunch')) return null;
@@ -1083,7 +1228,7 @@ function schoolTodayCard(date, entries) {
       h('h2', { style: { margin: 0 }, text: 'School lunch today' }),
       h('button', { class: 'link', text: 'Menu', onclick: () => { addCtx.meal = 'lunch'; openSheet(() => schoolView(date)); } })),
     h('div', { class: 'row between', style: { marginTop: '8px' } },
-      h('div', {}, h('div', { style: { fontWeight: 650 }, text: sd.day.main.map((id) => getSchoolItem(id).name).join(' or ') }),
+      h('div', { style: { flex: '1 1 auto', minWidth: 0 } }, h('div', { style: { fontWeight: 650 }, text: sd.day.main.map((id) => getSchoolItem(id).name).join(' or ') }),
         h('div', { class: 'small muted num', text: `Tray ${fmt(t.kcal)} cal · ${Math.round(t.p)} g protein${SCHOOL.official ? '' : ' (est.)'}` })),
       h('button', { class: 'btn sm primary', id: 'school-add-tray', text: 'Add tray', onclick: () => logTray(items, 'lunch', date, 'school lunch') })),
   );
@@ -1113,7 +1258,10 @@ function pickCard(pk, onLog) {
 
 function logCombo(name, totals, meal, date = viewDate) {
   const n = [totals.kcal, totals.p, totals.c, totals.f];
-  const e = store.addEntry(state, { date, meal, name, ref: null, qty: 1, unit: 'serving', base: n, kcal: n[0], p: n[1], c: n[2], f: n[3] });
+  const extra = {};
+  if (totals.na != null) extra.na = totals.na;
+  if (totals.caf) extra.caf = totals.caf;
+  const e = store.addEntry(state, { date, meal, name, ref: null, qty: 1, unit: 'serving', base: n, kcal: n[0], p: n[1], c: n[2], f: n[3], ...extra });
   persist(); closeSheet(); rerender();
   toast(`Added ${name} · ${fmt(n[0])} cal`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); persist(); rerender(); } });
 }
@@ -1661,7 +1809,7 @@ function renderSettings() {
       h('div', { class: 'seg' }, [[1, 'Swap every week'], [2, 'Every 2 weeks']].map(([k, l]) => h('button', {
         class: state.settings.rotationWeeks === k ? 'on' : '', text: l, onclick: () => { state.settings.rotationWeeks = k; persist(); rerender(); },
       }))),
-      h('span', { class: 'label', text: 'School lunch card on Today (BSD 405 high schools)' }),
+      h('span', { class: 'label', text: 'School breakfast and lunch card on Today (BSD 405 high schools)' }),
       h('div', { class: 'seg' }, [[true, 'Show'], [false, 'Hide']].map(([k, l]) => h('button', {
         class: (state.settings.schoolLunch !== false) === k ? 'on' : '', text: l, 'data-school-opt': String(k),
         onclick: () => { state.settings.schoolLunch = k; persist(); rerender(); },

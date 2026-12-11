@@ -1,6 +1,6 @@
 {
   "name": "fuel",
-  "version": "1.0.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Minimal calorie tracker web app (PWA): calories-left gauge, barcode scanning, restaurant picks, rotating meal plan.",
   "type": "module",

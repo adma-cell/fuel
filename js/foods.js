@@ -1,3 +1,4 @@
+import { attachExtras } from './extras.js';
 // Built-in food database.
 // Staples: USDA FoodData Central (SR Legacy / Foundation), cooked values unless named raw.
 // n = [kcal, protein g, carbs g, fat g] per 100 g. u = extra units in grams.
@@ -278,6 +279,8 @@ FOODS.forEach(attachGuide);
 
 const byId = new Map(FOODS.map((f) => [f.id, f]));
 export const getFood = (id) => byId.get(id) || null;
+
+attachExtras(FOODS);
 
 // Everyday staples float to the top of search results
 const POPULAR = { 'chk-breast': 12, 'rice-white': 12, egg: 12, 'beef-90': 8, 'beef-sirloin': 6, 'lamb-ground': 6, 'pizza-cheese': 8, 'greek-yogurt': 6, banana: 6, 'diet-coke': 6, celsius: 6, broccoli: 6, salmon: 6, 'potato': 4, oats: 6 };

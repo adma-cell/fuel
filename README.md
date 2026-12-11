@@ -12,6 +12,8 @@ A minimal calorie tracker that runs on your phone as a home-screen web app. You 
 | **Add food** | Search 229 built-in foods (164 staples, pastas, sauces and drinks, 65 restaurant items), browse by category, favorites and recents, portion in oz / g / lb / cups / tbsp / pieces with live calories, "didn't measure?" Small / Normal / Big sizes with a plain description of each, quick add, make your own foods, edit or delete with undo |
 | **Barcode** | Camera scanner (works on iPhone Safari), product data from Open Food Facts, scanned foods saved so they work offline, type the number if the camera won't cooperate, enter it from the label if the product is unknown |
 | **School lunch (BSD 405)** | December high school menu: each day's entrée with a one-tap "Add tray" (entrée, sides and milk), plus the grill line, pizza, deli, salad bar and milk served every day. A card on Today shows the day's lunch on school days. Calories are estimates until official numbers from the district's digital menu are added |
+| **School breakfast (BSD 405)** | Featured entrée for each weekday (pancake bites, waffles, stuffed bagels, pancake-wrapped chicken sausage, French toast) plus cereal, breakfast breads, English muffin sandwiches and yogurt parfaits. One-tap tray with milk and fruit. Before 10:30 on school days the Today card shows breakfast, then switches to lunch. Breakfast calories are estimates because the printed menu has none |
+| **Sodium, caffeine and food check** | Every food shows a verdict in the corner (Great protein, High sodium, Too much caffeine, High sugar, High calorie) with a plain explanation of each flag. Today tracks sodium against 2,300 mg and caffeine against 100 mg for under-18s (AAP / AACAP) or 400 mg for adults (FDA). Energy drinks get a warning for teens. Adding something that crosses a limit says so in the confirmation |
 | **Eating out** | Chipotle bowl builder (double protein, light/extra toppings, live totals), McDonald's and Panda Express menus, smart picks ranked by what fits your remaining calories |
 | **Plan** | Two rotating weekly menus (swap every week or every 2 weeks) scaled to your calorie and protein goal, one-tap "Log it", grocery list grouped by aisle with raw-meat and dry-rice amounts and checkboxes |
 | **Progress** | Weigh-ins with a smoothed trend line, goal date, last-7-days summary, and an adaptive burn estimate that learns your real metabolism after 2 weeks |
@@ -83,7 +85,9 @@ js/plan.js               rotating meal plan + grocery list
 js/barcode.js            camera scanning + Open Food Facts lookup
 js/store.js              saving, backup, restore
 js/share.js              share cards, friends and stars
-js/school.js             BSD 405 high school lunch menu
+js/school.js             BSD 405 high school breakfast and lunch menus
+js/extras.js             sodium, caffeine and sugar for built-in foods
+js/insights.js           food verdicts and daily sodium / caffeine limits
 js/vendor/zxing.min.js   barcode decoder (Apache 2.0), bundled for offline use
 sw.js                    offline cache
 manifest.webmanifest     home screen install
@@ -97,6 +101,8 @@ PLAN.md                  feature plan and decisions
 - Staple foods: USDA FoodData Central (SR Legacy), cooked values unless the name says raw.
 - Packaged foods: [Open Food Facts](https://world.openfoodfacts.org), looked up live by barcode.
 - Restaurants: each chain's published US nutrition info (checked December 2026). In-store portions vary by about 10%.
-- Drinks: brand labels.
+- Drinks: brand labels, including caffeine per can.
+- Sodium: USDA averages for staples (shown as approximate), chain nutrition guides for restaurants, labels for drinks and scans. School lunch entrées show "sodium not listed" until the district numbers are added.
+- Limits: sodium 2,300 mg a day (FDA Daily Value; 20% DV or more per serving counts as high). Caffeine 100 mg a day for ages 12 to 18 and no energy drinks (American Academy of Pediatrics, AACAP), about 400 mg for healthy adults (FDA).
 
 No pork in the built-in lists. Fuel is a tracking tool, not medical advice.

@@ -723,6 +723,64 @@ try {
     await ctx2.close();
   });
 
+  await step('school breakfast, food badges and the sodium/caffeine card', async () => {
+    const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const p4 = await ctx3.newPage();
+    p4.on('pageerror', (e) => errors.push(`pageerror (insights): ${e.message}`));
+    p4.on('console', (m) => { if (m.type() === 'error') errors.push(`console (insights): ${m.text()}`); });
+    await p4.clock.setFixedTime(new Date('2026-12-08T07:45:00')); // Tuesday morning
+    await p4.goto(BASE);
+    await p4.evaluate(() => localStorage.setItem('fuel.v1', JSON.stringify({ profile: { sex: 'male', age: 16, heightCm: 178, weightLb: 180, goalLb: 170, activity: 'active', pace: 0.5 }, entries: [] })));
+    await p4.reload();
+    // morning: the Today card is breakfast
+    await p4.locator('#school-today[data-school-meal=breakfast]').waitFor();
+    assert.match(await p4.locator('#school-today').innerText(), /Mini maple waffles/);
+    assert.match(await p4.locator('#limits-card').innerText(), /Teen limit: 100 mg/);
+    await p4.click('#school-add-tray');
+    await p4.waitForTimeout(300);
+    const bf = await p4.locator('[data-meal=breakfast]').innerText();
+    for (const x of ['Mini maple waffles', 'Milk, 1% white', 'Fresh fruit']) assert.ok(bf.includes(x), x);
+    assert.match(await p4.locator('#limit-sodium').innerText(), /415\s*\/ 2,300 mg/);
+    // Celsius: red corner badge and the teen warnings
+    await p4.click('#fab');
+    await p4.locator('.sheet .seg button[data-tab=drinks]').click();
+    assert.match(await p4.locator('.sheet [data-food=celsius] .sub').innerText(), /200 mg caffeine/);
+    await p4.locator('.sheet [data-food=celsius] .main').click();
+    await p4.locator('#food-verdict .badge').waitFor();
+    assert.equal(await p4.locator('#food-verdict .badge').innerText(), 'Too much caffeine');
+    assert.match(await p4.locator('#food-verdict .badge').getAttribute('class'), /risk/);
+    const ins = await p4.locator('#food-insights').innerText();
+    assert.match(ins, /Energy drink/);
+    assert.match(ins, /skip energy drinks/);
+    assert.match(await p4.locator('.sheet .macro-pills').innerText(), /Caffeine\s*200 mg/);
+    await p4.click('#save-portion');
+    await p4.waitForTimeout(300);
+    assert.match(await p4.locator('#toast').innerText(), /Over your 100 mg caffeine limit/);
+    assert.match(await p4.locator('#limit-caffeine').getAttribute('class'), /risk/);
+    assert.match(await p4.locator('#limit-caffeine').innerText(), /Over the limit/);
+    // chicken breast gets the good badge
+    await p4.click('#add-food');
+    await p4.locator('#food-search').fill('chicken breast');
+    await p4.locator('.sheet .item .main', { hasText: 'Chicken breast, skinless, cooked' }).first().click();
+    await p4.locator('#food-verdict .badge').waitFor();
+    assert.match(await p4.locator('#food-verdict .badge').innerText(), /protein/i);
+    assert.match(await p4.locator('#food-verdict .badge').getAttribute('class'), /good/);
+    await p4.locator('.sheet-close, .sheet [aria-label=Close]').first().click();
+    await p4.waitForTimeout(400);
+    // school menu: breakfast in the morning, switch to lunch
+    await p4.click('#fab');
+    await p4.locator('.sheet .seg button[data-tab=out]').click();
+    assert.match(await p4.locator('[data-chain=school]').innerText(), /breakfast and lunch/);
+    await p4.locator('[data-chain=school]').click();
+    await p4.locator('.sheet-body .section-title', { hasText: 'Every day' }).waitFor();
+    assert.match(await p4.locator('.sheet-body').innerText(), /Egg and cheese English muffin/);
+    await p4.locator('[data-school-meal=lunch]').click();
+    await p4.locator('.sheet-body .section-title', { hasText: 'Grill line' }).waitFor();
+    await p4.locator('[data-school-meal=breakfast]').click();
+    await p4.locator('.sheet-body .section-title', { hasText: 'Featured, one per weekday' }).waitFor();
+    await ctx3.close();
+  });
+
   await step('data survives a reload', async () => {
     await page.click('a[data-tab=today]');
     const before = await text('.gauge .center');

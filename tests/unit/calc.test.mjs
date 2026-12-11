@@ -90,7 +90,14 @@ test('macros add up to the calorie target', () => {
 
 test('sumEntries totals and rounds', () => {
   const t = sumEntries([{ kcal: 100, p: 10.4, c: 5.2, f: 1.1 }, { kcal: 250, p: 20.3, c: 0, f: 9.9 }]);
-  assert.deepEqual(t, { kcal: 350, p: 31, c: 5, f: 11 });
+  assert.deepEqual(t, { kcal: 350, p: 31, c: 5, f: 11, na: 0, caf: 0, sug: 0, naMissing: 2 });
+});
+
+test('sumEntries adds sodium, caffeine and sugar, and counts items with no sodium', () => {
+  const t = sumEntries([{ kcal: 10, p: 0, c: 0, f: 0, na: 0, caf: 200 }, { kcal: 590, p: 25, c: 46, f: 34, na: 1010 }, { kcal: 400, p: 20, c: 40, f: 15 }]);
+  assert.equal(t.na, 1010);
+  assert.equal(t.caf, 200);
+  assert.equal(t.naMissing, 1);
 });
 
 test('weight trend fills gaps and smooths', () => {

@@ -2,7 +2,7 @@
 // Camera: native BarcodeDetector where the browser has it (Android Chrome), otherwise ZXing
 // (iPhone Safari). Product data: Open Food Facts, free and keyless.
 
-const OFF_FIELDS = 'product_name,product_name_en,generic_name,brands,nutriments,serving_size,serving_quantity,quantity';
+const OFF_FIELDS = 'product_name,product_name_en,generic_name,brands,nutriments,serving_size,serving_quantity,quantity,categories_tags';
 
 /** Candidate codes to try: US UPC-A (12) is stored by OFF as EAN-13 with a leading 0. */
 export function codeVariants(raw) {
@@ -54,6 +54,18 @@ export function mapOffProduct(code, product) {
   const name = (product.product_name_en || product.product_name || product.generic_name || 'Scanned food').trim();
   const brand = (product.brands || '').split(',')[0].trim();
   const r = (x) => Math.round((x || 0) * 10) / 10;
+  // Sodium (g -> mg), caffeine (g -> mg) and sugar, per 100 g, when the label lists them
+  const x = {};
+  let na = num(nu.sodium_100g);
+  if (na == null && num(nu.salt_100g) != null) na = num(nu.salt_100g) / 2.5;
+  if (na != null) x.na = Math.round(na * 1000);
+  const caf = num(nu.caffeine_100g);
+  if (caf != null) x.caf = Math.round(caf * 10000) / 10;
+  const sug = num(nu.sugars_100g);
+  if (sug != null) x.sug = r(sug);
+  const cats = (product.categories_tags || []).join(' ');
+  const tags = [];
+  if (/energy-drink/.test(cats) || /\b(energy|celsius|monster|red bull|bang|ghost|alani|c4)\b/i.test(`${product.product_name || ''} ${product.brands || ''}`) && /beverage|drink/.test(cats)) tags.push('energy');
   const u = {};
   if (servingG && servingG > 0) u[`serving${product.serving_size ? ` (${product.serving_size})` : ''}`] = servingG;
   const du = Object.keys(u)[0] || 'g';
@@ -68,6 +80,8 @@ export function mapOffProduct(code, product) {
     u,
     du,
     dq: du === 'g' ? 100 : 1,
+    ...(Object.keys(x).length ? { x } : {}),
+    ...(tags.length ? { tags } : {}),
     src: 'Open Food Facts',
   };
 }

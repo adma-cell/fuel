@@ -115,8 +115,12 @@ export function macroTargets(kcal, goalLb, currentLb) {
 
 // ---------- totals ----------
 export function sumEntries(entries) {
-  const t = { kcal: 0, p: 0, c: 0, f: 0 };
+  const t = { kcal: 0, p: 0, c: 0, f: 0, na: 0, caf: 0, sug: 0, naMissing: 0 };
   for (const e of entries) {
+    t.na += e.na || 0;
+    t.caf += e.caf || 0;
+    t.sug += e.sug || 0;
+    if (e.na == null && (e.kcal || 0) > 15) t.naMissing += 1;
     t.kcal += e.kcal || 0;
     t.p += e.p || 0;
     t.c += e.c || 0;
@@ -125,6 +129,7 @@ export function sumEntries(entries) {
   t.p = Math.round(t.p);
   t.c = Math.round(t.c);
   t.f = Math.round(t.f);
+  t.sug = Math.round(t.sug);
   return t;
 }
 
