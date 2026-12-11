@@ -280,8 +280,12 @@ try {
     await page.click('#torch-btn');
     await page.locator('#torch-btn:not(.on)').waitFor();
     assert.deepEqual(await page.evaluate(() => window.__torch), [true, false]);
+    // Light on, then close the scanner: the camera stays warm but the light must go off
+    await page.click('#torch-btn');
+    await page.locator('#torch-btn.on').waitFor();
     await closeSheet();
-    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__realGum; });
+    assert.equal(await page.evaluate(() => window.__torch.at(-1)), false, 'closing the scanner turns the flashlight off');
+    await page.evaluate(() => { window.__fuel.releaseCamera(); navigator.mediaDevices.getUserMedia = window.__realGum; });
   });
 
   await step('camera scanner decodes a real barcode end to end', async () => {
@@ -296,6 +300,42 @@ try {
     assert.equal(tracksLive, false, 'camera released after a scan');
     await page.click('#save-portion');
     await page.waitForTimeout(300);
+  });
+
+  await step('camera: second scan reuses the same permission; tabs never change the URL', async () => {
+    await page.evaluate(() => {
+      window.__gumCalls = 0;
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = (c) => { window.__gumCalls++; return real(c); };
+    });
+    assert.equal(await page.evaluate(() => window.__fuel.cameraIsWarm()), true, 'camera kept warm after the first scan');
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=scan]').click();
+    await page.locator('.portion-kcal').waitFor({ timeout: 15000 });
+    assert.equal(await page.evaluate(() => window.__gumCalls), 0, 'no new camera request, so no new permission prompt');
+    await closeSheet();
+    await page.evaluate(() => window.__fuel.releaseCamera());
+    assert.equal(await page.evaluate(() => window.__fuel.cameraIsWarm()), false);
+  });
+
+  await step('home-screen app: tabs and links never change the URL (iOS drops camera permission on URL changes)', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    const p4 = await ctx.newPage();
+    p4.on('pageerror', (e) => errors.push(`pageerror (standalone): ${e.message}`));
+    await p4.goto(BASE);
+    await p4.evaluate(() => localStorage.setItem('fuel.v1', JSON.stringify({ profile: { sex: 'male', age: 16, heightCm: 178, weightLb: 180, goalLb: 170, activity: 'active', pace: 0.5 }, entries: [] })));
+    await p4.goto(BASE + '?launch=1#progress'); // a fresh launch from a link
+    await p4.getByText('Log weight').first().waitFor();
+    assert.ok(!p4.url().includes('#'), 'opening link read once, then the URL is cleaned');
+    const url = p4.url();
+    for (const t of ['plan', 'me', 'today', 'progress']) {
+      await p4.click(`a[data-tab=${t}]`);
+      assert.equal(p4.url(), url, `tab ${t}`);
+    }
+    await p4.click('a[data-tab=today]');
+    await p4.locator('.gauge').waitFor();
+    await ctx.close();
   });
 
   await step('no camera: clear message, typed barcode not in database offers label entry', async () => {

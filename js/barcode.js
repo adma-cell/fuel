@@ -106,6 +106,50 @@ function loadZxing() {
   return zxingLoading;
 }
 
+// One camera stream per app session, reused between scans. iOS asks for permission each time a
+// new stream is requested, so we keep it open for a short while after a scan instead of closing
+// it right away, and close it for real when the app goes to the background.
+const KEEP_WARM_MS = 60000;
+let liveStream = null;
+let idleTimer = 0;
+const streamAlive = (s) => !!s && s.getVideoTracks().some((t) => t.readyState === 'live');
+
+async function getStream() {
+  clearTimeout(idleTimer);
+  if (streamAlive(liveStream)) {
+    liveStream.getVideoTracks().forEach((t) => { t.enabled = true; });
+    return liveStream;
+  }
+  liveStream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false,
+  });
+  return liveStream;
+}
+
+function parkStream() {
+  clearTimeout(idleTimer);
+  if (!streamAlive(liveStream)) return;
+  // Never leave the flashlight on while the camera waits for the next scan
+  for (const t of liveStream.getVideoTracks()) {
+    try { const p = t.applyConstraints && t.applyConstraints({ advanced: [{ torch: false }] }); if (p && p.catch) p.catch(() => {}); } catch { /* no torch */ }
+  }
+  idleTimer = setTimeout(releaseCamera, KEEP_WARM_MS);
+}
+
+/** Turn the camera fully off now. */
+export function releaseCamera() {
+  clearTimeout(idleTimer);
+  if (liveStream) liveStream.getTracks().forEach((t) => t.stop());
+  liveStream = null;
+}
+export const cameraIsWarm = () => streamAlive(liveStream);
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') releaseCamera(); });
+  window.addEventListener('pagehide', releaseCamera);
+}
+
 export function cameraSupported() {
   return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 }
@@ -116,7 +160,6 @@ export function cameraSupported() {
  */
 export async function startScanner(video, onCode, onError) {
   let stopped = false;
-  let stream = null;
   let raf = 0;
   const finish = (code) => {
     if (stopped) return;
@@ -124,12 +167,11 @@ export async function startScanner(video, onCode, onError) {
     onCode(code);
   };
   function stop() {
+    if (stopped) return;
     stopped = true;
     clearTimeout(raf);
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    const s = video.srcObject;
-    if (s && s.getTracks) s.getTracks().forEach((t) => t.stop());
-    video.srcObject = null;
+    video.srcObject = null; // detach; the stream stays warm for the next scan
+    parkStream();
   }
 
   try {
@@ -142,11 +184,8 @@ export async function startScanner(video, onCode, onError) {
       } catch { native = null; }
     }
 
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
-    });
-    if (stopped) { stream.getTracks().forEach((t) => t.stop()); return stop; }
+    const stream = await getStream();
+    if (stopped) { parkStream(); return stop; }
     video.setAttribute('playsinline', '');
     video.muted = true;
     video.srcObject = stream;

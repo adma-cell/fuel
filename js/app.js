@@ -14,7 +14,7 @@ import {
 } from './restaurants.js';
 import { dayPlan, weekPlan, groceryList, unitLabel } from './plan.js';
 import { SCHOOL, SCHOOL_ITEMS, DAILY_SECTIONS, dailyItems, schoolDay, trayFor, getSchoolItem } from './school.js';
-import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor } from './barcode.js';
+import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor, releaseCamera, cameraIsWarm } from './barcode.js';
 import * as store from './store.js';
 import {
   weekStats, buildCard, encodeCard, decodeCard, receiveCard, starCount, starsWith, shareText,
@@ -125,15 +125,42 @@ function toast(msg, action) {
 const routes = { today: renderToday, progress: renderProgress, plan: renderPlan, me: renderSettings };
 const ALIASES = { settings: 'me' }; // old #/settings links still work
 
+// Routing lives in memory, not in the address bar. iOS home-screen apps throw away camera
+// permission every time the URL hash changes, so switching tabs must never touch the URL.
+// A hash is only read once, when a link (like a friend's card) opens the app, then cleared.
+// In a normal browser tab the hash is kept, so refresh and the back button still work.
+let current = 'today';
+const inHomeScreenApp = (() => {
+  try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch { return false; }
+})();
+function takeHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  if (!raw) return false;
+  current = raw.startsWith('s=') ? raw : ALIASES[raw.split('/')[0]] || raw.split('/')[0];
+  if (inHomeScreenApp) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ }
+  }
+  return true;
+}
+export function navigate(to) {
+  editingProfile = false;
+  current = String(to).replace(/^#\/?/, '') || 'today';
+  if (!inHomeScreenApp && location.hash !== `#${current}`) {
+    location.hash = `#${current}`; // hashchange will render
+    return;
+  }
+  route();
+  window.scrollTo(0, 0);
+}
+
 function route() {
-  const raw = (location.hash.replace(/^#\/?/, '') || 'today').split('/')[0];
-  const name = ALIASES[raw] || raw;
+  const name = current.startsWith('s=') ? 's' : current;
   const tabbar = document.getElementById('tabbar');
   const app = document.getElementById('app');
-  if (location.hash.startsWith('#s=')) {
+  if (name === 's') {
     tabbar.hidden = !state.profile;
     for (const a of tabbar.querySelectorAll('a[data-tab]')) a.classList.toggle('on', a.dataset.tab === 'progress');
-    app.replaceChildren(renderFriendCard(location.hash.slice(3)));
+    app.replaceChildren(renderFriendCard(current.slice(2)));
     return;
   }
   if (!state.profile) {
@@ -1285,7 +1312,7 @@ function pasteCardSheet() {
     const m = String(input.value).match(/#s=([A-Za-z0-9_-]+)/) || String(input.value).trim().match(/^([A-Za-z0-9_-]{20,})$/);
     if (!m || !decodeCard(m[1])) { toast('That doesn\'t look like a Fuel card link'); return; }
     closeSheet();
-    location.hash = `#s=${m[1]}`;
+    navigate(`s=${m[1]}`);
   };
   openSheet(() => ({
     title: 'Add a friend\'s card',
@@ -1372,7 +1399,7 @@ function renderFriendCard(token) {
         h('h2', { style: { marginTop: '12px' }, text: 'New to Fuel?' }),
         h('button', { class: 'btn block', text: 'Set it up here', onclick: () => {
           try { localStorage.setItem(PENDING_KEY, token); } catch { /* fine */ }
-          location.hash = '#today';
+          navigate('today');
         } }),
         isStandalone() ? null : h('p', { class: 'small faint', style: { margin: 0 }, text: 'Tip: after setup, add it to your home screen (Share, then Add to Home Screen).' }),
       ));
@@ -1665,7 +1692,7 @@ function renderSettings() {
       h('h2', { text: 'About' }),
       h('p', { class: 'small muted', style: { margin: 0 }, text: 'Calorie goal uses the Mifflin-St Jeor equation, then learns from your weigh-ins. Food data: USDA FoodData Central, Open Food Facts and each restaurant\'s published nutrition. This is a tracking tool, not medical advice.' }),
       h('button', { class: 'btn danger block', text: 'Erase all data', onclick: () => confirmSheet('This deletes your profile, food log and weigh-ins from this phone. Save a backup first if you might want it.', 'Erase everything', () => {
-        state = store.emptyState(); persist(); applyAppearance(); location.hash = '#today'; rerender();
+        state = store.emptyState(); persist(); applyAppearance(); navigate('today');
       }) }),
     ),
   );
@@ -1772,11 +1799,10 @@ function renderOnboarding() {
     if (!p) state.profile.startDate = todayISO();
     persist();
     editingProfile = false;
-    location.hash = p ? '#me' : '#today';
-    rerender();
+    navigate(p ? 'me' : 'today');
     toast(p ? 'Profile saved' : 'All set. Log your first meal!');
     const pending = takePendingCard();
-    if (!p && pending) location.hash = `#s=${pending}`;
+    if (!p && pending) navigate(`s=${pending}`);
   });
 
   update();
@@ -1837,7 +1863,21 @@ if (lightQuery && lightQuery.addEventListener) {
 // ------------------------------------------------------------------ boot
 applyAppearance();
 document.getElementById('fab').addEventListener('click', () => openAdd({}));
-window.addEventListener('hashchange', () => { editingProfile = false; route(); window.scrollTo(0, 0); });
+// In-app links (<a href="#plan">, tab bar) navigate in memory so the URL never changes
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!a) return;
+  e.preventDefault();
+  navigate(a.getAttribute('href').slice(1));
+});
+// A link opened while the app is already open (or typed in a browser)
+window.addEventListener('hashchange', () => {
+  if (!takeHash()) current = 'today';
+  editingProfile = false;
+  route();
+  window.scrollTo(0, 0);
+});
+takeHash();
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetStack.length) closeSheet(); });
 // Roll over to the new day if the app stays open past midnight
 let lastDay = todayISO();
@@ -1855,4 +1895,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // expose for tests / debugging
-window.__fuel = { get state() { return state; }, resolveFood, targetsFor, validCheckDigit, kgToLb, maxPace };
+window.__fuel = { get state() { return state; }, resolveFood, targetsFor, validCheckDigit, kgToLb, maxPace, releaseCamera, cameraIsWarm, navigate };
