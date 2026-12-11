@@ -252,6 +252,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .scanner .laser { position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: var(--over); box-shadow: 0 0 12px var(--over); animation: laser 1.6s ease-in-out infinite; }
 @keyframes laser { 0%, 100% { transform: translateY(-38px); } 50% { transform: translateY(38px); } }
 .scanner .status { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 13px; color: #fff; text-shadow: 0 1px 4px #000; }
+.scanner .torch-btn { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(0,0,0,0.55); color: #fff; cursor: pointer; }
+.scanner .torch-btn[hidden] { display: none; }
+.scanner .torch-btn.on { background: #fff; color: #111; box-shadow: 0 0 16px rgba(255,255,255,0.8); }
 
 /* ---------- chipotle builder ---------- */
 .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

@@ -72,3 +72,32 @@ test('lookup tries both code forms and handles not found / errors', async () => 
   await assert.rejects(lookupBarcode('5449000000996', async () => ({ ok: false, status: 500 })));
   await assert.rejects(lookupBarcode('5449000000996', async () => { throw new TypeError('offline'); }));
 });
+
+// ---- flashlight ----
+import { torchFor } from '../../js/barcode.js';
+const fakeVideo = (caps, fail = false) => {
+  const calls = [];
+  const track = {
+    getCapabilities: () => caps,
+    applyConstraints: async (c) => { if (fail) throw new Error('nope'); calls.push(c); },
+  };
+  return { video: { srcObject: { getVideoTracks: () => [track] } }, calls };
+};
+test('torchFor toggles the torch constraint', async () => {
+  const { video, calls } = fakeVideo({ torch: true });
+  const t = torchFor(video);
+  assert.ok(t);
+  assert.equal(await t.toggle(), true);
+  assert.equal(t.on, true);
+  assert.equal(await t.toggle(), false);
+  assert.deepEqual(calls, [{ advanced: [{ torch: true }] }, { advanced: [{ torch: false }] }]);
+});
+test('torchFor is null with no camera or explicit no-torch', () => {
+  assert.equal(torchFor({ srcObject: null }), null);
+  assert.equal(torchFor(fakeVideo({ torch: false }).video), null);
+});
+test('torchFor keeps state off when the phone refuses', async () => {
+  const t = torchFor(fakeVideo({}, true).video);
+  await assert.rejects(t.set(true));
+  assert.equal(t.on, false);
+});

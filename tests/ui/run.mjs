@@ -38,6 +38,8 @@ const context = await browser.newContext({
   permissions: ['camera', 'clipboard-read', 'clipboard-write'], acceptDownloads: true,
 });
 const page = await context.newPage();
+// Pin the time of day so meal defaults (quick add goes to the current meal) do not depend on when tests run.
+await page.clock.setFixedTime(new Date(new Date().toDateString() + ' 12:30:00'));
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
@@ -253,6 +255,33 @@ try {
     await page.waitForTimeout(300);
     const s = await state();
     assert.ok(s.customFoods.some((f) => f.name === 'grandmas kibbeh' && f.g === true));
+  });
+
+  await step('flashlight button turns the torch on and off', async () => {
+    await page.evaluate(() => {
+      window.__realGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      window.__torch = [];
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 48;
+        const cx = c.getContext('2d'); setInterval(() => { cx.fillStyle = '#' + Math.floor(Math.random() * 999); cx.fillRect(0, 0, 64, 48); }, 50);
+        const stream = c.captureStream(5);
+        const track = stream.getVideoTracks()[0];
+        track.getCapabilities = () => ({ torch: true });
+        track.applyConstraints = async (k) => { window.__torch.push(k.advanced[0].torch); };
+        return stream;
+      };
+    });
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=scan]').click();
+    await page.locator('#torch-btn:not([hidden])').waitFor({ timeout: 5000 });
+    await page.click('#torch-btn');
+    await page.locator('#torch-btn.on').waitFor();
+    assert.equal(await page.getAttribute('#torch-btn', 'aria-pressed'), 'true');
+    await page.click('#torch-btn');
+    await page.locator('#torch-btn:not(.on)').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.__torch), [true, false]);
+    await closeSheet();
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__realGum; });
   });
 
   await step('camera scanner decodes a real barcode end to end', async () => {
@@ -634,15 +663,16 @@ try {
     await p3.click('#school-add-tray');
     await p3.waitForTimeout(300);
     const lunch = await p3.locator('[data-meal=lunch]').innerText();
-    for (const x of ['Teriyaki chicken', 'Steamed broccoli', 'Sticky brown rice', 'Milk, 1% white']) assert.ok(lunch.includes(x), x);
+    for (const x of ['Teriyaki chicken with brown rice and broccoli', 'Milk, 1% white']) assert.ok(lunch.includes(x), x);
     assert.equal(await p3.locator('#school-today').count(), 0, 'card hides once lunch is logged');
     await p3.click('#fab');
     await p3.locator('.sheet .seg button[data-tab=out]').click();
     await p3.locator('[data-chain=school]').click();
+    await p3.locator('.sheet-body .section-title', { hasText: 'Grill line' }).waitFor();
     const menu = await p3.locator('.sheet-body').innerText();
     assert.match(menu, /Grill line \(every day\)/i);
     assert.match(menu, /Cheese pizza slice/);
-    assert.match(menu, /estimates/);
+    assert.match(menu, /Bellevue High digital menu/);
     await p3.locator('.sheet [data-food=bsd-cheese-pizza], .sheet [data-food=bsd-pizza-cheese]').first().locator('.add-plus').click();
     await p3.waitForTimeout(300);
     assert.match(await p3.locator('#toast').innerText(), /Cheese pizza slice/);

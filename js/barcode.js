@@ -206,3 +206,30 @@ export async function startScanner(video, onCode, onError) {
   }
   return stop;
 }
+
+// ---------------- flashlight ----------------
+/**
+ * Flashlight control for the scanner's camera track. Android Chrome and iPhone Safari (iOS 17+)
+ * both turn the light on with applyConstraints({ advanced: [{ torch: true }] }).
+ * iOS 18 can report a stale torch value in getSettings(), so we track the state ourselves.
+ */
+export function torchFor(video) {
+  const stream = video && video.srcObject;
+  const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+  if (!track || typeof track.applyConstraints !== 'function') return null;
+  let caps = {};
+  try { caps = track.getCapabilities ? track.getCapabilities() || {} : {}; } catch { caps = {}; }
+  // Some phones leave torch out of the capability list but still honor it, so only rule it
+  // out when the browser says torch is explicitly unsupported.
+  if (caps.torch === false) return null;
+  let on = false;
+  return {
+    get on() { return on; },
+    async set(next) {
+      await track.applyConstraints({ advanced: [{ torch: !!next }] });
+      on = !!next;
+      return on;
+    },
+    toggle() { return this.set(!on); },
+  };
+}

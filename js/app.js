@@ -14,7 +14,7 @@ import {
 } from './restaurants.js';
 import { dayPlan, weekPlan, groceryList, unitLabel } from './plan.js';
 import { SCHOOL, SCHOOL_ITEMS, DAILY_SECTIONS, dailyItems, schoolDay, trayFor, getSchoolItem } from './school.js';
-import { lookupBarcode, startScanner, cameraSupported, validCheckDigit } from './barcode.js';
+import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor } from './barcode.js';
 import * as store from './store.js';
 import {
   weekStats, buildCard, encodeCard, decodeCard, receiveCard, starCount, starsWith, shareText,
@@ -342,6 +342,23 @@ function streakText() {
   const days = [...new Set(state.entries.map((e) => e.date))];
   const n = streak(days);
   return n ? `${n} day streak` : '';
+}
+
+function torchIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '22');
+  svg.setAttribute('height', '22');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M7 2h10v4l-3 4v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L7 6z M11 13v3 M7 6h10');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+  return svg;
 }
 
 function scanIcon() {
@@ -850,7 +867,22 @@ function myFoodsTab() {
 function scanTab() {
   const video = h('video', { muted: true, playsinline: true, autoplay: true });
   const status = h('div', { class: 'status', text: 'Starting camera…' });
-  const cam = h('div', { class: 'scanner' }, video, h('div', { class: 'frame' }), h('div', { class: 'laser' }), status);
+  const torchBtn = h('button', { class: 'torch-btn', type: 'button', 'aria-label': 'Turn flashlight on', 'aria-pressed': 'false', id: 'torch-btn', hidden: true }, torchIcon());
+  const cam = h('div', { class: 'scanner' }, video, h('div', { class: 'frame' }), h('div', { class: 'laser' }), status, torchBtn);
+  let torch = null;
+  torchBtn.addEventListener('click', async () => {
+    if (!torch) return;
+    try {
+      const on = await torch.toggle();
+      torchBtn.classList.toggle('on', on);
+      torchBtn.setAttribute('aria-pressed', String(on));
+      torchBtn.setAttribute('aria-label', on ? 'Turn flashlight off' : 'Turn flashlight on');
+    } catch {
+      torchBtn.hidden = true;
+      put(msg, h('div', { class: 'note warn', text: 'This phone will not let the browser use the flashlight. Turn it on from Control Center, then scan.' }));
+    }
+  });
+  const hideTorch = () => { torch = null; torchBtn.hidden = true; torchBtn.classList.remove('on'); torchBtn.setAttribute('aria-pressed', 'false'); };
   const msg = h('div');
   const code = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Barcode number', id: 'barcode-input', 'aria-label': 'Barcode number' });
   const lookBtn = h('button', { class: 'btn', text: 'Look up', id: 'barcode-lookup', style: { whiteSpace: 'nowrap', flex: 'none' } });
@@ -859,7 +891,7 @@ function scanTab() {
 
   async function handle(raw) {
     if (!alive) return;
-    if (stop) { stop(); stop = null; status.textContent = 'Camera paused'; }
+    if (stop) { stop(); stop = null; hideTorch(); status.textContent = 'Camera paused'; }
     const c = String(raw).replace(/\D/g, '');
     if (c.length < 8) { put(msg, h('div', { class: 'note warn', text: 'Barcodes are 8 to 13 digits long.' })); return; }
     if (navigator.vibrate) navigator.vibrate(40);
@@ -906,7 +938,9 @@ function scanTab() {
     }
     status.textContent = 'Point at a barcode';
     stop = await startScanner(video, (c) => { status.textContent = `Got ${c}`; handle(c); }, (m) => { status.textContent = 'Camera unavailable'; put(msg, h('div', { class: 'note warn', text: m })); });
-    if (!alive && stop) stop();
+    if (!alive && stop) { stop(); return; }
+    torch = torchFor(video);
+    torchBtn.hidden = !torch;
   }
   setTimeout(begin, 350);
 
@@ -985,7 +1019,7 @@ function schoolView(date) {
   const sd = schoolDay(date);
   const meal = addCtx.meal || 'lunch';
   const body = h('div', {});
-  body.append(h('p', { class: 'small muted', style: { marginTop: 0 }, text: `${SCHOOL.level} menu (all BSD high schools). ${SCHOOL.official ? 'Numbers from the district\'s digital menu.' : 'Calories are estimates for standard school portions until the official numbers are added.'}` }));
+  body.append(h('p', { class: 'small muted', style: { marginTop: 0 }, text: `${SCHOOL.level} menu (BSD high schools, from the Bellevue High digital menu). ${SCHOOL.official ? 'Numbers from the district\'s digital menu.' : 'Calories are estimates for standard school portions until the official numbers are added.'}` }));
   if (sd.status === 'menu') {
     body.append(h('div', { class: 'section-title', style: { marginTop: 0 }, text: `${niceDate(date)}'s lunch` }));
     if (sd.day.main.length) {
@@ -1002,11 +1036,11 @@ function schoolView(date) {
   } else {
     body.append(h('div', { class: 'note warn', text: 'This date\'s menu hasn\'t been added yet. The daily options below are served every day.' }));
   }
-  body.append(h('div', { class: 'section-title', text: 'Sides' }), foodList(['bsd-baked-fries', 'bsd-baked-tots'].map(getSchoolItem), { quickPlus: true }));
+  body.append(h('div', { class: 'section-title', text: 'Extra sauces' }), foodList(SCHOOL_ITEMS.filter((x) => x.section === 'Side'), { quickPlus: true }));
   for (const sec of DAILY_SECTIONS) {
     body.append(h('div', { class: 'section-title', text: `${sec} (every day)` }), foodList(dailyItems(sec), { quickPlus: true }));
   }
-  body.append(h('p', { class: 'small faint', style: { marginTop: '14px' }, text: `Menu: ${SCHOOL.source}. Exact nutrition and allergens: the BSD digital menu (My School Menus).` }));
+  body.append(h('p', { class: 'small faint', style: { marginTop: '14px' }, text: `Menu and nutrition: ${SCHOOL.source}. Allergens: the BSD digital menu (My School Menus).` }));
   return { title: 'School lunch', body };
 }
 
