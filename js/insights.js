@@ -4,6 +4,7 @@
 // Limits used:
 //   Sodium: FDA Daily Value is under 2,300 mg a day (Dietary Guidelines, ages 14 and up).
 //           FDA label rule of thumb: 5% DV (115 mg) or less per serving is low, 20% DV (460 mg) or more is high.
+//   Sugar: 50 g a day Daily Value for added sugar; same 20% DV rule, so 10 g or more per serving is high.
 //   Caffeine: AAP / AACAP advise teens 12-18 to stay at or under 100 mg a day and to skip energy drinks.
 //             FDA says about 400 mg a day is fine for most healthy adults.
 
@@ -89,8 +90,9 @@ export function foodBadges(food, n, ctx = {}) {
     if (n.sug >= SUGAR_DV * 0.8) {
       out.push({ level: 'warn', key: 'sugar', text: `Tons of sugar: ${Math.round(n.sug)} g`,
         detail: `Close to or over the 50 g daily value for added sugar.` });
-    } else if (n.sug >= 20) {
-      out.push({ level: 'warn', key: 'sugar', text: `High sugar: ${Math.round(n.sug)} g` });
+    } else if (n.sug >= SUGAR_DV * 0.2) {
+      out.push({ level: 'warn', key: 'sugar', text: `High sugar: ${Math.round(n.sug)} g`,
+        detail: `${Math.round((n.sug / SUGAR_DV) * 100)}% of the 50 g daily value. The FDA counts 20% or more per serving as high.` });
     }
   }
 

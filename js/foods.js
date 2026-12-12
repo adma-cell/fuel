@@ -9,13 +9,39 @@ const W = (id, name, cat, n, u = {}, du = 'oz', dq = 4, tags = []) =>
   ({ id, name, cat, n, u, du, dq, g: true, src: 'USDA', tags });
 const S = (id, name, cat, n, u = { serving: 1 }, tags = [], src = 'Label') =>
   ({ id, name, cat, n, u, du: Object.keys(u)[0], dq: 1, g: false, src, tags });
+// Weighed foods whose numbers come off the box (brand label) instead of USDA
+const L = (...a) => ({ ...W(...a), src: 'Label' });
 
 export const CATEGORIES = [
   'Chicken', 'Beef', 'Lamb', 'Seafood & other protein', 'Eggs & dairy',
-  'Rice, grains & bread', 'Pasta', 'Pizza', 'Vegetables', 'Fruit', 'Snacks & nuts', 'Sauces & dressings', 'Drinks',
+  'Rice, grains & bread', 'Cereal', 'Pasta', 'Pizza', 'Vegetables', 'Fruit', 'Snacks & nuts', 'Ice cream & desserts', 'Sauces & dressings', 'Drinks',
 ];
 
 export const FOODS = [
+  // ---- Cereal (box labels, per 100 g; cup = the label's grams per cup) ----
+  L('raisin-bran', "Raisin Bran (Kellogg's)", 'Cereal', [322, 8.5, 79.7, 1.7], { cup: 59 }, 'cup', 1),
+  L('cheerios', 'Cheerios', 'Cereal', [359, 12.8, 74.4, 6.4], { cup: 26 }, 'cup', 1.5),
+  L('honey-nut-cheerios', 'Honey Nut Cheerios', 'Cereal', [376, 8.7, 79.1, 4.5], { cup: 37 }, 'cup', 1),
+  L('frosted-flakes', 'Frosted Flakes', 'Cereal', [375, 4.5, 90, 0.4], { cup: 39 }, 'cup', 1),
+  L('cinnamon-toast-crunch', 'Cinnamon Toast Crunch', 'Cereal', [419, 4.8, 80.6, 9.7], { cup: 41 }, 'cup', 1),
+  L('froot-loops', 'Froot Loops', 'Cereal', [385, 5.1, 87.2, 3.8], { cup: 29 }, 'cup', 1.5),
+  L('lucky-charms', 'Lucky Charms', 'Cereal', [389, 8.3, 83.3, 4.2], { cup: 36 }, 'cup', 1),
+  L('special-k', 'Special K Original', 'Cereal', [385, 15.4, 79.5, 2.6], { cup: 31 }, 'cup', 1),
+  L('corn-flakes', 'Corn Flakes', 'Cereal', [357, 7.5, 84, 0.4], { cup: 28 }, 'cup', 1),
+  L('mini-wheats', 'Frosted Mini-Wheats', 'Cereal', [356, 8.9, 83.9, 1.8], { biscuit: 2.4, cup: 59 }, 'biscuit', 25),
+  L('granola', 'Granola (oats and honey)', 'Cereal', [471, 10, 64, 20], { cup: 110 }, 'cup', 0.5),
+  S('oatmeal-packet', 'Instant oatmeal packet, maple brown sugar', 'Cereal', [160, 4, 32, 2.5], { packet: 1 }),
+
+  // ---- Ice cream & desserts (USDA per 100 g; brand pints from the label) ----
+  W('icecream-vanilla', 'Vanilla ice cream', 'Ice cream & desserts', [207, 3.5, 23.6, 11], { scoop: 66, cup: 132 }, 'scoop', 1),
+  W('icecream-choc', 'Chocolate ice cream', 'Ice cream & desserts', [216, 3.8, 28.2, 11], { scoop: 66, cup: 132 }, 'scoop', 1),
+  W('icecream-cookies', 'Cookies and cream ice cream', 'Ice cream & desserts', [240, 4, 28, 13], { scoop: 66, cup: 132 }, 'scoop', 1),
+  W('icecream-mint', 'Mint chocolate chip ice cream', 'Ice cream & desserts', [230, 3.7, 26, 12.5], { scoop: 66, cup: 132 }, 'scoop', 1),
+  L('bj-cookie-dough', "Ben & Jerry's Chocolate Chip Cookie Dough", 'Ice cream & desserts', [290, 4.5, 33, 15.5], { pint: 393, cup: 196 }, 'cup', 0.5),
+  L('haagen-vanilla', 'Häagen-Dazs Vanilla', 'Ice cream & desserts', [255, 4.5, 21, 17], { pint: 400, cup: 200 }, 'cup', 0.5),
+  L('halo-top-vanilla', 'Halo Top Vanilla Bean', 'Ice cream & desserts', [114, 6.7, 17.6, 2.4], { pint: 255, cup: 128 }, 'cup', 0.67),
+  W('icecream-sandwich', 'Ice cream sandwich', 'Ice cream & desserts', [242, 4.4, 36.8, 9.5], { sandwich: 59 }, 'sandwich', 1),
+
   // ---- Chicken ----
   W('chk-breast', 'Chicken breast, skinless, cooked', 'Chicken', [165, 31, 0, 3.6], { 'breast (6 oz)': 170, cup: 140 }, 'oz', 4, ['lean']),
   W('chk-thigh', 'Chicken thigh, skinless, cooked', 'Chicken', [209, 26, 0, 10.9], { thigh: 52 }, 'oz', 4),

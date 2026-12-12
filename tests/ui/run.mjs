@@ -767,6 +767,21 @@ try {
     assert.match(await p4.locator('#food-verdict .badge').getAttribute('class'), /good/);
     await p4.locator('.sheet-close, .sheet [aria-label=Close]').first().click();
     await p4.waitForTimeout(400);
+    // cereal with milk in one tap, and sugar counts on Today
+    await p4.click('#add-food');
+    await p4.locator('#food-search').fill('raisin bran');
+    await p4.locator('.sheet .item .main', { hasText: 'Raisin Bran' }).first().click();
+    await p4.locator('#with-milk').waitFor();
+    assert.match(await p4.locator('#food-insights').innerText(), /High sugar: 17 g/);
+    await p4.click('#with-milk');
+    assert.equal(await p4.locator('#with-milk').getAttribute('aria-pressed'), 'true');
+    await p4.click('#save-portion');
+    await p4.waitForTimeout(300);
+    assert.match(await p4.locator('#toast').innerText(), /Raisin Bran.*with milk · 31\d cal/);
+    const bf2 = await p4.locator('[data-meal=breakfast]').innerText();
+    assert.ok(bf2.includes("Raisin Bran (Kellogg's)") && bf2.includes('Milk, 2%'));
+    // tray had fruit + milk (natural, not counted) and waffles (9 g); Raisin Bran 17 g; Celsius 0
+    assert.match(await p4.locator('#limit-sugar').innerText(), /26\s*\/ 50 g/);
     // school menu: breakfast in the morning, switch to lunch
     await p4.click('#fab');
     await p4.locator('.sheet .seg button[data-tab=out]').click();

@@ -29,7 +29,11 @@ export const NA_100G = {
   'black-beans': 200, chickpeas: 240, avocado: 7, 'stir-fry-veg': 30,
   banana: 1, apple: 1, orange: 0, strawberries: 1, blueberries: 1, grapes: 2, watermelon: 1, pineapple: 1,
   pb: 430, almonds: 1, 'olive-oil': 2, honey: 4, ketchup: 900, ranch: 870, mayo: 635, salsa: 700, hummus: 380,
-  'sour-cream': 31, 'bbq-sauce': 1000, teriyaki: 3800, chips: 525, popcorn: 8, 'dark-choc': 20,
+  'sour-cream': 31,
+  'raisin-bran': 339, cheerios: 487, 'honey-nut-cheerios': 540, 'frosted-flakes': 460, 'cinnamon-toast-crunch': 516,
+  'froot-loops': 480, 'lucky-charms': 530, 'special-k': 470, 'corn-flakes': 714, 'mini-wheats': 8, granola: 200,
+  'icecream-vanilla': 80, 'icecream-choc': 76, 'icecream-cookies': 120, 'icecream-mint': 70, 'bj-cookie-dough': 75,
+  'haagen-vanilla': 65, 'halo-top-vanilla': 118, 'icecream-sandwich': 150, 'bbq-sauce': 1000, teriyaki: 3800, chips: 525, popcorn: 8, 'dark-choc': 20,
 };
 
 // Sugar for weighed foods where it matters (per 100 g)
@@ -37,11 +41,21 @@ export const SUG_100G = {
   honey: 82, ketchup: 22, 'bbq-sauce': 33, teriyaki: 14, 'honey-mustard': 22, 'dark-choc': 24,
   banana: 12, apple: 10, orange: 9, strawberries: 5, blueberries: 10, grapes: 16, watermelon: 6, pineapple: 10,
   'greek-yogurt': 3.2, 'milk-2': 5, 'milk-whole': 5, 'milk-fairlife': 2.5, marinara: 5,
+  'raisin-bran': 28.8, cheerios: 5.1, 'honey-nut-cheerios': 32, 'frosted-flakes': 36, 'cinnamon-toast-crunch': 32,
+  'froot-loops': 33, 'lucky-charms': 33, 'special-k': 10, 'corn-flakes': 9.5, 'mini-wheats': 20, granola: 24, oats: 1,
+  'icecream-vanilla': 21.2, 'icecream-choc': 25, 'icecream-cookies': 22, 'icecream-mint': 22, 'bj-cookie-dough': 26,
+  'haagen-vanilla': 20, 'halo-top-vanilla': 9.4, 'icecream-sandwich': 18.6,
+  // sauces and sweets
+  pb: 9, 'sour-cream': 3, salsa: 4, hummus: 0.3, chips: 0.3, popcorn: 0.9, 'protein-bar': 4, ranch: 4, mayo: 0.6,
+  'italian-dressing': 9, 'buffalo-sauce': 1, 'soy-sauce': 0.4, pesto: 0.8, alfredo: 2, 'vodka-sauce': 7, 'marinara-oil': 6,
 };
+
+// Natural sugar (fruit, plain milk and yogurt): shown on the food, left out of the daily sugar total
+export const NATURAL_SUGAR = new Set(['milk-2', 'milk-whole', 'milk-fairlife', 'greek-yogurt', 'cottage', 'bsd-milk-1', 'bsd-fruit', 'bsd-salad-bar']);
 
 // ---------- serving foods: per serving / can ----------
 export const PER_SERVING = {
-  ramen: { na: 1600 }, 'protein-bar': { na: 200, sug: 4 }, 'rice-cake': { na: 30, sug: 0 },
+  ramen: { na: 1600, sug: 2 }, 'oatmeal-packet': { na: 260, sug: 12 }, 'protein-bar': { na: 200, sug: 4 }, 'rice-cake': { na: 30, sug: 0 },
   'cfa-sauce': { na: 220, sug: 6 }, 'cfa-polynesian': { na: 210, sug: 13 }, 'cfa-honey-mustard': { na: 200, sug: 9 },
   'cfa-ranch': { na: 230, sug: 1 }, 'cfa-buffalo': { na: 400, sug: 0 }, 'cfa-bbq': { na: 210, sug: 10 },
   'cfa-sriracha': { na: 300, sug: 11 }, 'canes-sauce': { na: 300, sug: 3 },
@@ -90,9 +104,10 @@ export function attachExtras(list) {
     } else if (PER_SERVING[f.id]) {
       Object.assign(x, PER_SERVING[f.id]);
     }
+    if (x.sug != null && (f.cat === 'Fruit' || NATURAL_SUGAR.has(f.id))) { x.nsug = x.sug; delete x.sug; }
     if (Object.keys(x).length) {
       f.x = x;
-      if (f.g && f.src !== 'Open Food Facts' && f.src !== 'You') f.xApprox = true; // USDA averages, not a label
+      if (f.g && f.src === 'USDA') f.xApprox = true; // USDA averages, not a label
     }
   }
   return list;

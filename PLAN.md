@@ -1,11 +1,10 @@
 # Fuel: calorie tracker plan
 
-## Next up (noted Dec 11, not built yet)
+## Done Dec 11 (v1.7.0)
 
-1. **Cereal.** Common boxed cereals with real label numbers per cup, including sugar: Raisin Bran, Honey Nut Cheerios, Cheerios, Frosted Flakes, Cinnamon Toast Crunch, Froot Loops, Special K, granola. Portion guide in cups, plus "with milk" as a one-tap combo.
-2. **Raisin Bran** specifically (Kellogg's, about 1 cup per serving). Most of its sugar is from the raisins plus added sugar, so it should show "High sugar" honestly even though it's bran.
-3. **Ice cream.** Vanilla, chocolate, cookies and cream, and a couple of brands (Ben & Jerry's pint, Häagen-Dazs, Halo Top as the low-cal one), in cups / scoops / pints. Also McDonald's cone and McFlurry already exist.
-4. **Count sugar for the day.** Sugar is already stored per food (v1.6.0) and flagged per item, but there's no daily total. Add a Sugar row to the Today "Sodium and caffeine" card against the 50 g added-sugar Daily Value, decide how to treat fruit and plain milk (natural sugar), and fill in sugar for foods that are missing it.
+Cereal (12, box labels, with a "+ 1 cup of milk" button), Raisin Bran, ice cream (8 incl. Ben & Jerry's, Häagen-Dazs, Halo Top), and a daily sugar total on Today against the 50 g daily value. Decision: fruit and plain milk/yogurt sugar is shown on the food but not counted in the total; juice and sweet drinks count. Sugar is flagged "high" at 10 g or more per serving (FDA 20% DV rule).
+
+Still open: restaurant meals and school lunch entrées have no sugar numbers, so they add 0 to the sugar total.
 
 ## Done from the old "needs your input" list
 

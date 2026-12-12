@@ -115,27 +115,27 @@ export function trayFor(day, mainId = day.main[0]) {
 // The printed menu has no nutrition, so these are estimates for a standard school breakfast
 // portion of each item. Every breakfast comes with milk and the fruit bar.
 const EST = 'Estimate for a standard school portion. The BSD digital menu (My School Menus) has the exact numbers.';
-const B = (id, name, section, n, na, note = '') => ({
+const B = (id, name, section, n, na, sug, note = '') => ({
   id: `bsd-b-${id}`, name, section, n, u: { serving: 1 }, du: 'serving', dq: 1, g: false,
   cat: 'School breakfast', brand: 'BSD school breakfast', src: 'BSD 405 breakfast menu (estimate)',
-  note: note ? `${EST} ${note}` : EST, tags: ['school', 'bsd', 'breakfast'], x: { na }, xApprox: true,
+  note: note ? `${EST} ${note}` : EST, tags: ['school', 'bsd', 'breakfast'], x: { na, sug }, xApprox: true,
 });
 
 export const BREAKFAST_ITEMS = [
   // ---- featured entrée, one per weekday ----
-  B('pancake-bites', 'Whole grain pancake bites', 'Featured', [220, 4, 38, 6], 300),
-  B('waffles', 'Mini maple waffles', 'Featured', [200, 4, 34, 6], 290),
-  B('stuffed-bagels', 'Strawberry and cheese stuffed mini bagels', 'Featured', [260, 9, 38, 8], 300),
-  B('pancake-sausage', 'Pancake-wrapped chicken sausage', 'Featured', [230, 8, 28, 10], 450),
-  B('french-toast', 'French toast', 'Featured', [240, 5, 36, 9], 250),
+  B('pancake-bites', 'Whole grain pancake bites', 'Featured', [220, 4, 38, 6], 300, 8),
+  B('waffles', 'Mini maple waffles', 'Featured', [200, 4, 34, 6], 290, 9),
+  B('stuffed-bagels', 'Strawberry and cheese stuffed mini bagels', 'Featured', [260, 9, 38, 8], 300, 9),
+  B('pancake-sausage', 'Pancake-wrapped chicken sausage', 'Featured', [230, 8, 28, 10], 450, 7),
+  B('french-toast', 'French toast', 'Featured', [240, 5, 36, 9], 250, 9),
   // ---- every day ----
-  B('cereal', 'Whole grain cereal (1 bowl)', 'Every day', [110, 2, 24, 1.5], 180),
-  B('banana-bread', 'Banana bread', 'Every day', [210, 3, 32, 8], 190),
-  B('cinnamon-roll', 'Cinnamon roll (whole grain)', 'Every day', [260, 5, 42, 8], 240),
-  B('oat-bar', 'Oatmeal chocolate chip breakfast bar', 'Every day', [200, 3, 30, 8], 150),
-  B('turkey-melt', 'Turkey sausage, egg and cheese English muffin', 'Every day', [290, 17, 27, 12], 700),
-  B('egg-melt', 'Egg and cheese English muffin', 'Every day', [240, 12, 26, 10], 520),
-  B('parfait', 'Fruit-topped yogurt parfait with bunny crackers', 'Every day', [230, 8, 40, 4], 160),
+  B('cereal', 'Whole grain cereal (1 bowl)', 'Every day', [110, 2, 24, 1.5], 180, 6),
+  B('banana-bread', 'Banana bread', 'Every day', [210, 3, 32, 8], 190, 14),
+  B('cinnamon-roll', 'Cinnamon roll (whole grain)', 'Every day', [260, 5, 42, 8], 240, 14),
+  B('oat-bar', 'Oatmeal chocolate chip breakfast bar', 'Every day', [200, 3, 30, 8], 150, 12),
+  B('turkey-melt', 'Turkey sausage, egg and cheese English muffin', 'Every day', [290, 17, 27, 12], 700, 2),
+  B('egg-melt', 'Egg and cheese English muffin', 'Every day', [240, 12, 26, 10], 520, 2),
+  B('parfait', 'Fruit-topped yogurt parfait with bunny crackers', 'Every day', [230, 8, 40, 4], 160, 17),
 ];
 const bById = new Map(BREAKFAST_ITEMS.map((x) => [x.id, x]));
 export const getBreakfastItem = (id) => bById.get(id) || getSchoolItem(id);

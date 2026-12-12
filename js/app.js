@@ -18,7 +18,7 @@ import {
   BREAKFAST_ITEMS, breakfastDay, breakfastTray, breakfastDaily, getBreakfastItem,
 } from './school.js';
 import { attachExtras } from './extras.js';
-import { foodBadges, caffeineLimit, limitStatus, SODIUM_LIMIT } from './insights.js';
+import { foodBadges, caffeineLimit, limitStatus, SODIUM_LIMIT, SUGAR_DV } from './insights.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor, releaseCamera, cameraIsWarm } from './barcode.js';
 import * as store from './store.js';
 import {
@@ -419,10 +419,14 @@ function limitsSection(tot) {
   const naSub = tot.na > SODIUM_LIMIT
     ? 'Over the 2,300 mg daily limit. Go easy on salty stuff for the rest of the day and drink water.'
     : tot.naMissing ? `${tot.naMissing} item${tot.naMissing > 1 ? 's' : ''} today ${tot.naMissing > 1 ? 'have' : 'has'} no sodium info, so the real total is higher.` : 'Daily limit for ages 14 and up';
-  return h('section', { class: 'card limits', id: 'limits-card', 'aria-label': 'Sodium and caffeine' },
-    h('h2', { style: { margin: '0 0 6px' }, text: 'Sodium and caffeine' }),
+  const sugSub = tot.sug > SUGAR_DV
+    ? 'Over 50 g. Soda, energy drinks, sweet cereal and ice cream add up fast.'
+    : 'Fruit and plain milk don\'t count. Juice and sweet drinks do.';
+  return h('section', { class: 'card limits', id: 'limits-card', 'aria-label': 'Sodium, caffeine and sugar' },
+    h('h2', { style: { margin: '0 0 6px' }, text: 'Sodium, caffeine and sugar' }),
     row('Sodium', tot.na, SODIUM_LIMIT, 'mg', 'limit-sodium', naSub),
     row('Caffeine', tot.caf, cafLim, 'mg', 'limit-caffeine', cafSub),
+    row('Sugar', tot.sug, SUGAR_DV, 'g', 'limit-sugar', sugSub),
   );
 }
 
@@ -751,6 +755,14 @@ function portionView(food, { qty, unit, entry = null } = {}) {
   const guideNote = h('div', { class: 'small muted guide-note' });
   const quickQty = h('div', { class: 'quick-qty' });
   const saveBtn = h('button', { class: 'btn primary block', id: 'save-portion' });
+  // Cereal: one tap to log a cup of milk with it
+  const milkFood = food.cat === 'Cereal' && !entry ? getFood('milk-2') : null;
+  let withMilk = false;
+  const milkBtn = milkFood ? h('button', {
+    class: 'btn sm milk-toggle', id: 'with-milk', 'aria-pressed': 'false',
+    text: `+ 1 cup of 2% milk (${fmt(portion(milkFood, 1, 'cup', sys()).kcal)} cal)`,
+    onclick: () => { withMilk = !withMilk; milkBtn.setAttribute('aria-pressed', String(withMilk)); milkBtn.classList.toggle('on', withMilk); milkBtn.textContent = `${withMilk ? '✓ With' : '+'} 1 cup of 2% milk (${fmt(portion(milkFood, 1, 'cup', sys()).kcal)} cal)`; },
+  }) : null;
 
   const current = () => portion(food, parseQty(draft.qtyText), draft.unit, sys());
   function update() {
@@ -763,6 +775,7 @@ function portionView(food, { qty, unit, entry = null } = {}) {
       n && n.na != null ? h('span', { class: 'pill' }, 'Sodium ', h('b', { text: `${fmt(n.na)} mg` })) : null,
       n && n.caf ? h('span', { class: 'pill' }, 'Caffeine ', h('b', { text: `${n.caf} mg` })) : null,
       n && n.sug != null && n.sug >= 1 ? h('span', { class: 'pill' }, 'Sugar ', h('b', { text: `${Math.round(n.sug)} g` })) : null,
+      n && n.nsug != null && n.nsug >= 1 ? h('span', { class: 'pill', title: 'Natural sugar, not counted in your daily total' }, 'Natural sugar ', h('b', { text: `${Math.round(n.nsug)} g` })) : null,
     );
     const badges = foodBadges(food, n, ctx);
     put(corner, badges[0] ? badgeChip(badges[0]) : null);
@@ -827,11 +840,18 @@ function portionView(food, { qty, unit, entry = null } = {}) {
       date: viewDate, meal: draft.meal, name: food.name, ref: isRef ? food.id : null, qty: q, unit: draft.unit,
       base: food._combo ? food.n : undefined, ...n,
     });
+    let milkE = null;
+    let total = n.kcal;
+    if (milkFood && withMilk) {
+      const mn = portion(milkFood, 1, 'cup', sys());
+      milkE = store.addEntry(state, { date: viewDate, meal: draft.meal, name: milkFood.name, ref: milkFood.id, qty: 1, unit: 'cup', ...mn });
+      total += mn.kcal;
+    }
     if (food.cat === 'Scanned' && !state.customFoods.some((f) => f.id === food.id)) store.saveCustomFood(state, food);
     persist();
     closeSheet();
     rerender();
-    toast(`Added ${food.name} · ${fmt(n.kcal)} cal.${limitWarning(before, n)}`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); persist(); rerender(); } });
+    toast(`Added ${food.name}${milkE ? ' with milk' : ''} · ${fmt(total)} cal.${limitWarning(before, n)}`, { label: 'Undo', run: () => { store.removeEntry(state, e.id); if (milkE) store.removeEntry(state, milkE.id); persist(); rerender(); } });
   });
 
   drawUnits();
@@ -842,6 +862,7 @@ function portionView(food, { qty, unit, entry = null } = {}) {
     h('div', { class: 'portion-kcal' }, kcalEl, h('span', { text: ' cal' })),
     pills,
     insightsEl,
+    milkBtn,
     h('label', { class: 'label', for: 'qty', text: 'Amount' }),
     h('div', { class: 'qty-row' },
       h('button', { 'aria-label': 'Less', text: '−', onclick: () => step(-1) }),

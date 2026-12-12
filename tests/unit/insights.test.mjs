@@ -164,3 +164,33 @@ test('school breakfast: weekday rotation, trays and sane numbers', () => {
     assert.ok(getBreakfastItem(x.id));
   }
 });
+
+test('cereal and ice cream are in, with label numbers', async () => {
+  const { searchFoods, CATEGORIES } = await import('../../js/foods.js');
+  assert.ok(CATEGORIES.includes('Cereal') && CATEGORIES.includes('Ice cream & desserts'));
+  const rb = getFood('raisin-bran');
+  const n = portion(rb, 1, 'cup', 'imperial');
+  assert.ok(Math.abs(n.kcal - 190) <= 2, `Raisin Bran cup ${n.kcal}`); // box: 190 cal, 17 g sugar, 200 mg sodium
+  assert.ok(Math.abs(n.sug - 17) <= 0.5);
+  assert.ok(Math.abs(n.na - 200) <= 2);
+  const halo = getFood('halo-top-vanilla');
+  assert.ok(Math.abs(portion(halo, 1, 'pint', 'imperial').kcal - 290) <= 5, 'Halo Top pint is about 290');
+  assert.equal(searchFoods('raisin bran')[0].id, 'raisin-bran');
+  assert.ok(searchFoods('ice cream').slice(0, 5).every((f) => f.cat === 'Ice cream & desserts'));
+  for (const f of FOODS.filter((x) => ['Cereal', 'Ice cream & desserts'].includes(x.cat))) {
+    assert.ok(f.x && f.x.na != null && (f.x.sug != null), `${f.id} needs sodium and sugar`);
+  }
+  const b = foodBadges(rb, n, { target: 2200, age: 16 });
+  assert.ok(keys(b).includes('warn:sugar'), 'Raisin Bran is honest about sugar');
+});
+
+test('daily sugar counts drinks and cereal but not fruit or plain milk', async () => {
+  const { sumEntries } = await import('../../js/calc.js');
+  const e = (id, q, u) => { const f = getFood(id); return portion(f, q ?? f.dq, u ?? f.du, 'imperial'); };
+  const banana = e('banana'); const milk = e('milk-2', 1, 'cup'); const coke = e('coke'); const fl = e('frosted-flakes', 1, 'cup');
+  assert.equal(banana.sug, undefined);
+  assert.ok(banana.nsug > 10);
+  assert.ok(milk.nsug > 10 && milk.sug === undefined);
+  const t = sumEntries([banana, milk, coke, fl]);
+  assert.equal(t.sug, Math.round(coke.sug + fl.sug));
+});

@@ -376,3 +376,5 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .meal-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
 .portion:has(.corner-badge .badge) .portion-kcal { padding-top: 22px; }
 #school-today .row > .btn { flex: none; margin-left: 10px; }
+.milk-toggle { display: block; width: 100%; margin: 0 0 12px; }
+.milk-toggle.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-text); }

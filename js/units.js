@@ -66,6 +66,7 @@ export function portion(food, qty, unitKey, system) {
     if (x.na != null) out.na = Math.round(x.na * m);
     if (x.caf != null) out.caf = Math.round(x.caf * m);
     if (x.sug != null) out.sug = round1(x.sug * m);
+    if (x.nsug != null) out.nsug = round1(x.nsug * m); // natural sugar: not counted in the day's total
   }
   return out;
 }
