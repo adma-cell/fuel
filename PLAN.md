@@ -1,11 +1,15 @@
 # Fuel: calorie tracker plan
 
-## Needs your input (I did NOT do these)
+## Next up (noted Dec 11, not built yet)
 
-1. **Push to GitHub + turn on GitHub Pages.** Needs your account. The code is committed locally on `main` and ready. Tomorrow: give me browser access (or connect the repo here) and I create the repo `fuel`, push, and turn on Pages. Live URL: `https://<your-username>.github.io/fuel/`.
-2. **Repo public or private?** GitHub Pages on a free account needs a public repo. Nothing personal is in the code (your data lives only on your phone), so public is fine, but it is your call.
-3. **Add to Home Screen.** Only you can do this: open the URL in Safari, Share, Add to Home Screen, then allow the camera the first time you scan.
-4. **Safety rails for under 18.** I built in a higher calorie floor (1,800 / 1,500) and a 1 lb/week max for anyone under 18, because the formula was built on adults. Tell me if you want that changed.
+1. **Cereal.** Common boxed cereals with real label numbers per cup, including sugar: Raisin Bran, Honey Nut Cheerios, Cheerios, Frosted Flakes, Cinnamon Toast Crunch, Froot Loops, Special K, granola. Portion guide in cups, plus "with milk" as a one-tap combo.
+2. **Raisin Bran** specifically (Kellogg's, about 1 cup per serving). Most of its sugar is from the raisins plus added sugar, so it should show "High sugar" honestly even though it's bran.
+3. **Ice cream.** Vanilla, chocolate, cookies and cream, and a couple of brands (Ben & Jerry's pint, Häagen-Dazs, Halo Top as the low-cal one), in cups / scoops / pints. Also McDonald's cone and McFlurry already exist.
+4. **Count sugar for the day.** Sugar is already stored per food (v1.6.0) and flagged per item, but there's no daily total. Add a Sugar row to the Today "Sodium and caffeine" card against the 50 g added-sugar Daily Value, decide how to treat fruit and plain milk (natural sugar), and fill in sugar for foods that are missing it.
+
+## Done from the old "needs your input" list
+
+GitHub repo and Pages are live (adma-cell/fuel), repo is public, under-18 rails approved, home screen install done.
 
 Everything else below I decided myself and built.
 
