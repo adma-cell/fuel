@@ -39,7 +39,9 @@ test('calories roughly match protein/carbs/fat (catches data typos)', () => {
 test('no pork anywhere in the built-in lists', () => {
   const words = /\b(pork|bacon|ham|pepperoni|carnitas|sausage|chorizo|prosciutto)\b/i;
   const all = [...FOODS, ...allRestaurantItems()];
-  for (const f of all) assert.ok(!words.test(f.name.replace(/no canadian bacon/i, '')), f.name);
+  // turkey bacon and chicken sausage are fine; plain bacon or pork sausage is not
+  const ok = (n) => n.replace(/no canadian bacon/i, '').replace(/\b(turkey|chicken) (bacon|sausage)\b/gi, '').replace(/turkey bacon/gi, '');
+  for (const f of all) assert.ok(!words.test(ok(f.name)), f.name);
 });
 
 test('every category has foods, and the meats he eats most are covered', () => {

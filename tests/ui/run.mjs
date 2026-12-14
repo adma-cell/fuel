@@ -363,6 +363,25 @@ try {
     await closeSheet();
   });
 
+  await step('scans land in the food list: searchable, and old saves refresh themselves', async () => {
+    await page.click('#fab');
+    await page.locator('#food-search').fill('coca-cola');
+    await page.locator('.sheet .item .main', { hasText: 'Coca-Cola Original' }).first().waitFor();
+    await closeSheet();
+    // pretend it was saved by an old version (no timestamp): the next scan refreshes it quietly
+    await page.evaluate(() => { for (const f of window.__fuel.state.customFoods) delete f.scannedAt; });
+    const before = offCalls;
+    await page.click('#fab');
+    await page.locator('.sheet .seg button[data-tab=scan]').click();
+    await page.fill('#barcode-input', CODE);
+    await page.click('#barcode-lookup');
+    await page.locator('.portion-kcal').waitFor();
+    await page.waitForTimeout(400);
+    assert.equal(offCalls, before + 1, 'stale save refreshed from Open Food Facts');
+    assert.ok(await page.evaluate(() => window.__fuel.state.customFoods.every((f) => f.src !== 'Open Food Facts' || f.scannedAt)));
+    await closeSheet();
+  });
+
   await step('Chipotle picks are ranked and log', async () => {
     await page.click('#fab');
     await page.locator('.sheet .seg button[data-tab=out]').click();

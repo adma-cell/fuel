@@ -202,7 +202,54 @@ export const PANDA = {
   ],
 };
 
-export const CHAINS = [CHIPOTLE, MCDONALDS, PANDA];
+// ---------------- Starbucks (grande = 16 oz, 2% milk unless noted) ----------------
+export const STARBUCKS = {
+  id: 'starbucks',
+  name: 'Starbucks',
+  items: [
+    I('sb-pike', 'Pike Place Roast (grande)', 'Hot coffee', [5, 1, 0, 0], 'Black. 310 mg caffeine, one of the strongest drinks on the menu'),
+    I('sb-americano', 'Caffè Americano (grande)', 'Hot coffee', [15, 1, 2, 0]),
+    I('sb-latte', 'Caffè Latte (grande)', 'Espresso', [190, 13, 19, 7]),
+    I('sb-latte-oat', 'Caffè Latte with oat milk (grande)', 'Espresso', [190, 3, 27, 7]),
+    I('sb-cappuccino', 'Cappuccino (grande)', 'Espresso', [140, 9, 14, 5]),
+    I('sb-caramel-macchiato', 'Caramel Macchiato (grande)', 'Espresso', [250, 10, 35, 7]),
+    I('sb-mocha', 'Caffè Mocha (grande)', 'Espresso', [370, 13, 43, 15]),
+    I('sb-flat-white', 'Flat White (grande)', 'Espresso', [170, 9, 17, 7]),
+    I('sb-iced-coffee', 'Iced Coffee, sweetened (grande)', 'Cold coffee', [80, 0, 20, 0]),
+    I('sb-cold-brew', 'Cold Brew, black (grande)', 'Cold coffee', [5, 0, 0, 0]),
+    I('sb-vscb', 'Vanilla Sweet Cream Cold Brew (grande)', 'Cold coffee', [110, 1, 14, 5]),
+    I('sb-nitro', 'Nitro Cold Brew (grande)', 'Cold coffee', [5, 0, 0, 0]),
+    I('sb-iced-caramel-macchiato', 'Iced Caramel Macchiato (grande)', 'Cold coffee', [250, 10, 34, 7]),
+    I('sb-brown-sugar-shaken', 'Iced Brown Sugar Oatmilk Shaken Espresso (grande)', 'Cold coffee', [120, 2, 20, 3]),
+    I('sb-coffee-frapp', 'Coffee Frappuccino (grande)', 'Frappuccino', [230, 3, 46, 3]),
+    I('sb-caramel-frapp', 'Caramel Frappuccino (grande)', 'Frappuccino', [380, 4, 55, 16]),
+    I('sb-mocha-frapp', 'Mocha Frappuccino (grande)', 'Frappuccino', [370, 5, 55, 15]),
+    I('sb-java-chip', 'Java Chip Frappuccino (grande)', 'Frappuccino', [440, 6, 63, 18]),
+    I('sb-strawberry-refresher', 'Strawberry Açaí Refresher (grande)', 'Tea and refreshers', [100, 0, 24, 0]),
+    I('sb-pink-drink', 'Pink Drink (grande)', 'Tea and refreshers', [140, 1, 27, 2.5]),
+    I('sb-chai', 'Chai Tea Latte (grande)', 'Tea and refreshers', [240, 8, 45, 4.5]),
+    I('sb-matcha', 'Iced Matcha Latte (grande)', 'Tea and refreshers', [200, 9, 29, 5]),
+    I('sb-hot-choc', 'Hot Chocolate (grande)', 'Tea and refreshers', [370, 14, 43, 16]),
+    I('sb-egg-white-bites', 'Egg White & Roasted Red Pepper Egg Bites', 'Food', [170, 12, 11, 8]),
+    I('sb-kale-bites', 'Kale & Mushroom Egg Bites', 'Food', [230, 15, 11, 14]),
+    I('sb-spinach-wrap', 'Spinach, Feta & Egg White Wrap', 'Food', [290, 20, 34, 8]),
+    I('sb-turkey-sandwich', 'Turkey Bacon, Cheddar & Egg White Sandwich', 'Food', [230, 17, 28, 5]),
+    I('sb-protein-box', 'Eggs & Cheddar Protein Box', 'Food', [460, 23, 40, 23]),
+    I('sb-oatmeal', 'Rolled & Steel-Cut Oatmeal (plain)', 'Food', [160, 5, 28, 2.5]),
+    I('sb-croissant', 'Butter Croissant', 'Bakery', [260, 5, 28, 15]),
+    I('sb-blueberry-muffin', 'Blueberry Muffin', 'Bakery', [360, 5, 52, 15]),
+    I('sb-banana-bread', 'Banana Walnut & Pecan Loaf', 'Bakery', [420, 6, 59, 18]),
+    I('sb-cake-pop', 'Birthday Cake Pop', 'Bakery', [160, 1, 20, 8]),
+  ],
+  picks: [
+    { name: 'Spinach feta wrap + black cold brew', why: '20 g protein for under 300 cal', items: [['sb-spinach-wrap', 1], ['sb-cold-brew', 1]] },
+    { name: 'Egg white bites + Americano', why: 'Light and still 12 g protein', items: [['sb-egg-white-bites', 1], ['sb-americano', 1]] },
+    { name: 'Turkey bacon sandwich + latte', why: '30 g protein, a real breakfast', items: [['sb-turkey-sandwich', 1], ['sb-latte', 1]] },
+    { name: 'Protein box + iced coffee', why: 'Lunch that holds you over', items: [['sb-protein-box', 1], ['sb-iced-coffee', 1]] },
+  ],
+};
+
+export const CHAINS = [CHIPOTLE, MCDONALDS, PANDA, STARBUCKS];
 
 /** Totals for a list of [itemId, qty] using a lookup. */
 export function comboTotals(items, lookup) {
@@ -236,5 +283,6 @@ export function allRestaurantItems() {
   for (const step of CHIPOTLE.steps) for (const o of step.options) if (o.n[0] > 0) out.push({ ...o, chain: 'Chipotle' });
   for (const it of MCDONALDS.items) out.push({ ...it, chain: "McDonald's" });
   for (const it of PANDA.items) out.push({ ...it, chain: 'Panda Express' });
+  for (const it of STARBUCKS.items) out.push({ ...it, chain: 'Starbucks' });
   return out.map((it) => ({ ...it, cat: it.chain, name: `${it.name}`, brand: it.chain }));
 }

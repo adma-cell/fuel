@@ -642,6 +642,21 @@ function addView() {
   return { title, head, body: searchTab(), focus: addCtx.query ? null : null };
 }
 
+// Saved scans refresh themselves from Open Food Facts when they're a month old or
+// were saved before sodium/caffeine tracking existed. Quiet: no message if offline.
+const SCAN_REFRESH_MS = 30 * 24 * 3600 * 1000;
+async function refreshScanned(food) {
+  if (food.src !== 'Open Food Facts') return; // typed in by hand: leave it alone
+  const stale = !food.scannedAt || Date.now() - food.scannedAt > SCAN_REFRESH_MS;
+  if (!stale || !navigator.onLine) return;
+  try {
+    const fresh = await lookupBarcode(food.barcode);
+    if (!fresh) return;
+    store.saveCustomFood(state, { ...fresh, id: food.id, barcode: food.barcode, scannedAt: Date.now() });
+    persist();
+  } catch { /* offline or blocked: try again next scan */ }
+}
+
 function searchPool() {
   return [...FOODS, ...state.customFoods, ...restItems];
 }
@@ -1034,15 +1049,21 @@ function scanTab() {
     if (navigator.vibrate) navigator.vibrate(40);
     // cached?
     const cached = state.customFoods.find((f) => f.barcode && (f.barcode === c || f.barcode === '0' + c || '0' + f.barcode === c));
-    if (cached) { sheetGo(() => portionView(cached, {})); return; }
+    if (cached) {
+      sheetGo(() => portionView(cached, {}));
+      refreshScanned(cached);
+      return;
+    }
     put(msg, h('div', { class: 'note', text: `Looking up ${c}…` }));
     try {
       const food = await lookupBarcode(c);
       if (!alive) return;
       if (food) {
+        food.scannedAt = Date.now();
         store.saveCustomFood(state, food);
         persist();
         sheetGo(() => portionView(food, {}));
+        toast(`Saved ${food.name} to your foods. Search for it any time.`);
       } else {
         put(msg, 
           h('div', { class: 'note warn', text: `${c} is not in the Open Food Facts database yet.` }),

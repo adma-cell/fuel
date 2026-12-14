@@ -10,6 +10,9 @@ A minimal calorie tracker that runs on your phone as a home-screen web app. You 
 |---|---|
 | **Today** | Speedometer of calories left, protein / carbs / fat bars, collapsible meals grouped by Breakfast / Lunch / Dinner / Snacks, water tracker, day streak, "up next from your plan" card, flip to any day |
 | **Add food** | Search 229 built-in foods (164 staples, pastas, sauces and drinks, 65 restaurant items), browse by category, favorites and recents, portion in oz / g / lb / cups / tbsp / pieces with live calories, "didn't measure?" Small / Normal / Big sizes with a plain description of each, quick add, make your own foods, edit or delete with undo |
+| **Everyday groceries** | 112 more items: dairy and plant milks (Oatly, soy, almond, pea, Lactaid), creamers, Dave's Killer Bread and other breads, Greek yogurt and skyr, chia, flax, hemp, nuts, frozen fruit, Naked and homemade smoothies, protein shakes, bars, tofu, lentils, kombucha and teas |
+| **Starbucks** | 33 grande drinks and food items with caffeine, sugar and sodium, plus smart picks |
+| **Scans save themselves** | Every product found by a scan is saved to your foods right away and shows up in search. Saved scans refresh from Open Food Facts once a month so label changes come through |
 | **Cereal and ice cream** | 12 cereals from the box labels (Raisin Bran, Cheerios, Honey Nut Cheerios, Frosted Flakes, Cinnamon Toast Crunch, Froot Loops, Lucky Charms and more) with a one-tap "+ 1 cup of 2% milk". Ice cream by the scoop, cup or pint, including Ben & Jerry's, Häagen-Dazs and Halo Top |
 | **Barcode** | Camera scanner (works on iPhone Safari), product data from Open Food Facts, scanned foods saved so they work offline, type the number if the camera won't cooperate, enter it from the label if the product is unknown |
 | **School lunch (BSD 405)** | December high school menu: each day's entrée with a one-tap "Add tray" (entrée, sides and milk), plus the grill line, pizza, deli, salad bar and milk served every day. A card on Today shows the day's lunch on school days. Calories are estimates until official numbers from the district's digital menu are added |
@@ -80,6 +83,7 @@ css/app.css              styles (dark, mobile first)
 js/app.js                screens and interactions
 js/calc.js               calorie math, weight trend, adaptive burn
 js/units.js              portions and unit conversion
+js/foods-grocery.js      everyday grocery items (milks, breads, yogurt, seeds, frozen fruit...)
 js/foods.js              built-in food database + search
 js/restaurants.js        Chipotle builder, McDonald's, Panda Express
 js/plan.js               rotating meal plan + grocery list

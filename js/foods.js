@@ -1,4 +1,5 @@
 import { attachExtras } from './extras.js';
+import { GROCERY } from './foods-grocery.js';
 // Built-in food database.
 // Staples: USDA FoodData Central (SR Legacy / Foundation), cooked values unless named raw.
 // n = [kcal, protein g, carbs g, fat g] per 100 g. u = extra units in grams.
@@ -13,7 +14,7 @@ const S = (id, name, cat, n, u = { serving: 1 }, tags = [], src = 'Label') =>
 const L = (...a) => ({ ...W(...a), src: 'Label' });
 
 export const CATEGORIES = [
-  'Chicken', 'Beef', 'Lamb', 'Seafood & other protein', 'Eggs & dairy',
+  'Chicken', 'Beef', 'Lamb', 'Seafood & other protein', 'Eggs & dairy', 'Milk & alternatives',
   'Rice, grains & bread', 'Cereal', 'Pasta', 'Pizza', 'Vegetables', 'Fruit', 'Snacks & nuts', 'Ice cream & desserts', 'Sauces & dressings', 'Drinks',
 ];
 
@@ -86,9 +87,9 @@ export const FOODS = [
   W('egg', 'Egg, whole, large', 'Eggs & dairy', [143, 12.6, 0.7, 9.5], { 'large egg': 50 }, 'large egg', 2),
   W('egg-white', 'Egg whites', 'Eggs & dairy', [52, 10.9, 0.7, 0.2], { 'large egg white': 33, cup: 243 }, 'large egg white', 4, ['lean']),
   W('egg-scrambled', 'Scrambled eggs (with milk and butter)', 'Eggs & dairy', [149, 10, 1.6, 11], { cup: 220 }, 'cup', 0.5),
-  W('milk-2', 'Milk, 2%', 'Eggs & dairy', [50, 3.3, 4.8, 2], { cup: 244 }, 'cup', 1),
-  W('milk-whole', 'Milk, whole', 'Eggs & dairy', [61, 3.2, 4.8, 3.3], { cup: 244 }, 'cup', 1),
-  W('milk-fairlife', 'Fairlife 2% ultra-filtered milk', 'Eggs & dairy', [50, 5.4, 2.5, 1.9], { cup: 244 }, 'cup', 1),
+  W('milk-2', 'Milk, 2%', 'Milk & alternatives', [50, 3.3, 4.8, 2], { cup: 244 }, 'cup', 1),
+  W('milk-whole', 'Milk, whole', 'Milk & alternatives', [61, 3.2, 4.8, 3.3], { cup: 244 }, 'cup', 1),
+  W('milk-fairlife', 'Fairlife 2% ultra-filtered milk', 'Milk & alternatives', [50, 5.4, 2.5, 1.9], { cup: 244 }, 'cup', 1),
   W('greek-yogurt', 'Greek yogurt, plain, nonfat', 'Eggs & dairy', [59, 10.2, 3.6, 0.4], { 'container (5.3 oz)': 150, cup: 245 }, 'container (5.3 oz)', 1, ['lean']),
   W('cottage', 'Cottage cheese, 2%', 'Eggs & dairy', [84, 11, 4.3, 2.3], { cup: 226 }, 'cup', 0.5),
   W('cheddar', 'Cheddar cheese', 'Eggs & dairy', [403, 24.9, 1.3, 33.1], { slice: 21, cup: 113 }, 'slice', 1),
@@ -232,6 +233,7 @@ export const FOODS = [
   S('core-power', 'Fairlife Core Power 26 g (14 oz)', 'Drinks', [170, 26, 8, 4.5], { bottle: 1 }, ['protein']),
   S('premier', 'Premier Protein shake (11 oz)', 'Drinks', [160, 30, 4, 3], { bottle: 1 }, ['protein']),
 ];
+FOODS.push(...GROCERY); // everyday grocery items live in foods-grocery.js
 
 // ---------------- "I didn't measure" portions ----------------
 // Small / Normal / Big for when you ate it without measuring. Sizes are amounts a dietitian
@@ -325,8 +327,8 @@ export function searchFoods(query, pool = FOODS, limit = 40) {
       if (idx === -1) { ok = false; break; }
       score += idx === 0 ? 30 : hay.includes(' ' + w) ? 15 : 5;
       if (normalize(food.name).startsWith(w)) score += 20;
-      if (normalize(food.name).includes(w)) score += 10;
-      if (normalize(food.cat).includes(w)) score += 12; // "rice" -> rice category first
+      if (normalize(food.name).includes(w)) score += 25;
+      else if (normalize(food.cat).includes(w)) score += 6; // category match counts, but less than the name
     }
     if (ok) scored.push({ food, score: score + (POPULAR[food.id] || 0) - food.name.length * 0.1 });
   }
@@ -334,6 +336,6 @@ export function searchFoods(query, pool = FOODS, limit = 40) {
 }
 
 export function normalize(s) {
-  return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/['’]/g, '')
     .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
