@@ -133,6 +133,22 @@ export function entriesOn(state, date) {
   return state.entries.filter((e) => e.date === date).sort((a, b) => a.ts - b.ts);
 }
 
+/** The latest day in the past week with something logged for this meal, or null. */
+export function lastMeal(state, meal, date) {
+  const day = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86400000);
+  let found = null;
+  for (const e of state.entries) {
+    const ago = day(date) - day(e.date);
+    if (e.meal === meal && ago >= 1 && ago <= 7 && (!found || e.date > found)) found = e.date;
+  }
+  return found ? { date: found, entries: entriesOn(state, found).filter((e) => e.meal === meal) } : null;
+}
+
+/** Log those foods again on another day. Returns the new entries. */
+export function repeatMeal(state, entries, date) {
+  return entries.map(({ id, ts, ...rest }) => addEntry(state, { ...rest, date }));
+}
+
 export function dailyIntake(state) {
   const out = {};
   for (const e of state.entries) out[e.date] = (out[e.date] || 0) + e.kcal;

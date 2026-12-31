@@ -26,6 +26,26 @@ export function maxPace(weightLb, age) {
   return Math.min(cap, Math.floor(pct * 4) / 4); // round down to 0.25
 }
 
+/** BMI 18.5: the bottom of the healthy adult range. For ages 13 to 17 it sits above the CDC
+ *  5th percentile underweight line, so using it for everyone is the cautious choice. */
+export const MIN_GOAL_BMI = 18.5;
+
+/** Lowest weight (lb) we will help someone lose down to. */
+export function minGoalLb(heightCm) {
+  return (MIN_GOAL_BMI * (heightCm / 100) ** 2) / lbToKg(1);
+}
+
+/** True when a goal means losing weight to below a healthy range. Holding or gaining is always fine. */
+export function goalTooLow({ heightCm, weightLb, goalLb }) {
+  return goalLb < weightLb - 0.05 && goalLb < minGoalLb(heightCm) - 0.25;
+}
+
+/** The goal the math really uses, so old profiles and restored backups are covered too. */
+export function safeGoalLb({ heightCm, weightLb, goalLb }) {
+  if (!goalTooLow({ heightCm, weightLb, goalLb })) return goalLb;
+  return Math.round(Math.min(weightLb, minGoalLb(heightCm)) * 10) / 10;
+}
+
 /** Mifflin-St Jeor resting burn, kcal/day. */
 export function bmr({ sex, age, heightCm, weightLb }) {
   const kg = lbToKg(weightLb);
@@ -57,7 +77,8 @@ export function computeTargets(profile, opts = {}) {
     adaptiveUsed = true;
   }
 
-  const toLose = current - profile.goalLb;
+  const goalLb = safeGoalLb({ heightCm: profile.heightCm, weightLb: current, goalLb: profile.goalLb });
+  const toLose = current - goalLb;
   const goalMode = toLose > 0.5 ? 'lose' : toLose < -0.5 ? 'gain' : 'maintain';
   const allowed = maxPace(current, profile.age);
   let pace = goalMode === 'maintain' ? 0 : Math.min(profile.pace ?? 1, allowed);
@@ -75,7 +96,7 @@ export function computeTargets(profile, opts = {}) {
   const realDaily = goalMode === 'gain' ? exactTarget - burn : burn - exactTarget;
   const realPace = Math.max(0, (realDaily * 7) / KCAL_PER_LB);
 
-  const macros = macroTargets(target, profile.goalLb, current);
+  const macros = macroTargets(target, goalLb, current);
 
   let weeksToGoal = null;
   let goalDate = null;
@@ -97,6 +118,8 @@ export function computeTargets(profile, opts = {}) {
     paceCapped: goalMode === 'lose' && (profile.pace ?? 1) > allowed,
     allowedPace: allowed,
     goalMode,
+    goalLb,
+    goalRaised: goalLb !== profile.goalLb,
     weeksToGoal: weeksToGoal == null ? null : Math.round(weeksToGoal * 10) / 10,
     goalDate,
     ...macros,

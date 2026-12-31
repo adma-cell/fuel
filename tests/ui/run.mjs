@@ -815,6 +815,74 @@ try {
     await ctx3.close();
   });
 
+  await step('unsafe goals are blocked, and a meal repeats in one tap', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const q = await ctx.newPage();
+    q.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    await q.goto(BASE);
+    for (const [k, v] of [['age', '15'], ['ft', '5'], ['inch', '6'], ['weight', '140'], ['goal', '75']]) await q.fill(`input[name=${k}]`, v);
+    await q.locator('#goal-too-low').waitFor();
+    assert.equal(await q.locator('#onboard-save').isDisabled(), true);
+    await q.locator('#goal-too-low').scrollIntoViewIfNeeded();
+    await q.screenshot({ path: path.join(shots, 'goal-too-low.png') });
+    await q.fill('input[name=goal]', '130');
+    assert.equal(await q.locator('#onboard-save').isDisabled(), false);
+    await q.click('#onboard-save');
+    // an old profile with a bad goal, plus a breakfast yesterday
+    await q.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('fuel.v1'));
+      s.profile.goalLb = 75;
+      const d = new Date(); d.setDate(d.getDate() - 1);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      s.entries.push({ id: 'y1', ts: 1, date, meal: 'breakfast', name: 'Eggs', ref: null, qty: 1, unit: 'serving', kcal: 140, p: 12, c: 1, f: 10 });
+      localStorage.setItem('fuel.v1', JSON.stringify(s));
+    });
+    await q.reload();
+    const rep = q.locator('[data-repeat=breakfast]');
+    assert.match(await rep.innerText(), /Same as yesterday · 140 cal/);
+    await rep.scrollIntoViewIfNeeded();
+    await q.screenshot({ path: path.join(shots, 'repeat-meal.png') });
+    await rep.click();
+    assert.match(await q.locator('[data-meal=breakfast]').innerText(), /Eggs/);
+    await q.click('a[data-tab=me]');
+    await q.locator('#goal-raised').waitFor();
+    assert.equal(await q.locator('#feedback').count(), 0); // off until config.js is filled in
+    await ctx.close();
+  });
+
+  await step('anonymous counts and feedback send only event names', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const q = await ctx.newPage();
+    q.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    const sent = [];
+    const live = 'https://fuel.test/';
+    await ctx.route(`${live}**`, async (r) => {
+      const f = new URL(r.request().url()).pathname;
+      if (f === '/js/config.js') return r.fulfill({ contentType: 'text/javascript', body: "export const GOATCOUNTER_CODE='demo';export const FEEDBACK_FORM_URL='';" });
+      return r.fulfill({ response: await ctx.request.get(`http://localhost:${PORT}${f === '/' ? '/index.html' : f}`) });
+    });
+    await ctx.route('https://demo.goatcounter.com/**', (r) => {
+      sent.push({ url: r.request().url(), ref: r.request().headers().referer });
+      return r.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', 'base64') });
+    });
+    await q.goto(live);
+    for (const [k, v] of [['age', '16'], ['ft', '5'], ['inch', '10'], ['weight', '160'], ['goal', '165']]) await q.fill(`input[name=${k}]`, v);
+    await q.click('#onboard-save');
+    await q.click('a[data-tab=me]');
+    await q.click('[data-feedback=feedback-love]');
+    await q.locator('[data-feedback=feedback-love]', { hasText: '✓' }).waitFor();
+    await q.locator('#privacy').scrollIntoViewIfNeeded();
+    await q.waitForTimeout(400);
+    await q.screenshot({ path: path.join(shots, 'feedback.png') });
+    assert.deepEqual(sent.map((x) => new URL(x.url).searchParams.get('p')).sort(), ['active-day', 'feedback-love', 'new-phone', 'setup-done']);
+    assert.ok(sent.every((x) => !x.ref && !/160|165/.test(new URL(x.url).searchParams.get('p'))));
+    await q.click('[data-stats-off=true]');
+    await q.reload();
+    await q.waitForTimeout(400);
+    assert.equal(sent.length, 4);
+    await ctx.close();
+  });
+
   await step('data survives a reload', async () => {
     await page.click('a[data-tab=today]');
     const before = await text('.gauge .center');

@@ -2,7 +2,7 @@
 // names can never inject HTML). State lives in store.js; math in calc.js.
 import {
   ACTIVITY, PACES, computeTargets, tdee, adaptiveTdee, sumEntries, weightTrend, streak,
-  todayISO, addDays, parseISO, daysBetween, maxPace,
+  todayISO, addDays, parseISO, daysBetween, maxPace, goalTooLow,
 } from './calc.js';
 import {
   unitsFor, portion, defaultUnit, defaultQty, parseQty, fmtQty, fmtWeight, parseWeight, guideHint,
@@ -21,15 +21,25 @@ import { attachExtras } from './extras.js';
 import { foodBadges, caffeineLimit, limitStatus, SODIUM_LIMIT, SUGAR_DV } from './insights.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor, releaseCamera, cameraIsWarm } from './barcode.js';
 import * as store from './store.js';
+import { GOATCOUNTER_CODE, FEEDBACK_FORM_URL } from './config.js';
+import { createStats, sendPixel } from './stats.js';
 import {
   weekStats, buildCard, encodeCard, decodeCard, receiveCard, starCount, starsWith, shareText,
 } from './share.js';
 
 // ------------------------------------------------------------------ state
 let state = store.load();
-const persist = () => store.save(state);
+const persist = () => { const ok = store.save(state); countFood(); return ok; };
 // Running inside a preview frame (e.g. a claude.ai artifact): no camera, downloads or network lookups
 const inFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
+const stats = createStats({
+  code: GOATCOUNTER_CODE,
+  storage: window.localStorage,
+  send: sendPixel,
+  // Never count previews, local testing, or browsers that ask not to be tracked
+  blocked: () => inFrame || location.protocol !== 'https:' || navigator.globalPrivacyControl === true || navigator.doNotTrack === '1',
+});
+const countFood = () => { if (state.entries.length) stats.once('first-food'); };
 const sys = () => state.settings.units;
 let viewDate = todayISO();
 let planDay = null;
@@ -347,7 +357,7 @@ function renderToday() {
               ),
               h('div', { class: 'cal', text: fmt(e.kcal) }),
             ))))
-          : h('div', { class: 'empty', text: 'Nothing logged yet' }),
+          : [h('div', { class: 'empty', text: 'Nothing logged yet' }), repeatButton(m)],
         h('button', { class: 'meal-add', text: `+ Add to ${m.label.toLowerCase()}`, onclick: () => openAdd({ meal: m.key }) }),
       ],
     );
@@ -398,6 +408,23 @@ function renderToday() {
   );
 
   return h('div', {}, top, gaugeCard, addBtn, quick, schoolCard, planCard, mealsBar, ...mealCards, limitsCard, waterCard);
+}
+
+// One tap to log the same meal as last time
+function repeatButton(m) {
+  const last = store.lastMeal(state, m.key, viewDate);
+  if (!last) return null;
+  const when = last.date === addDays(viewDate, -1) ? (viewDate === todayISO() ? 'yesterday' : 'the day before') : parseISO(last.date).toLocaleDateString('en-US', { weekday: 'long' });
+  const kcal = sumEntries(last.entries).kcal;
+  return h('button', {
+    class: 'meal-add', 'data-repeat': m.key, text: `↻ Same as ${when} · ${fmt(kcal)} cal`,
+    onclick: () => {
+      const added = store.repeatMeal(state, last.entries, viewDate);
+      persist();
+      rerender();
+      toast(`Added ${m.label.toLowerCase()} from ${when}`, { label: 'Undo', run: () => { added.forEach((e) => store.removeEntry(state, e.id)); persist(); rerender(); } });
+    },
+  });
 }
 
 // Sodium and caffeine for the day, against the limits
@@ -1422,7 +1449,7 @@ function renderProgress() {
     h('section', { class: 'card' },
       h('div', { class: 'stat-grid' },
         h('div', { class: 'stat' }, h('b', { class: 'num', text: fmtWeight(t.current, s) }), h('span', { text: 'Current' })),
-        h('div', { class: 'stat' }, h('b', { class: 'num', text: fmtWeight(p.goalLb, s) }), h('span', { text: 'Goal' })),
+        h('div', { class: 'stat' }, h('b', { class: 'num', text: fmtWeight(t.goalLb, s) }), h('span', { text: 'Goal' })),
         h('div', { class: 'stat' }, h('b', { class: 'num', text: `${change > 0 ? '+' : ''}${s === 'metric' ? lbToKg(change).toFixed(1) + ' kg' : change.toFixed(1) + ' lb'}` }), h('span', { text: 'Change so far' })),
         h('div', { class: 'stat' }, h('b', { class: 'num', text: t.goalDate ? shortDate(t.goalDate) : t.goalMode === 'maintain' ? 'At goal' : '--' }), h('span', { text: t.goalDate ? `Goal date at ${t.pace} lb/wk` : 'Maintaining' })),
       ),
@@ -1432,7 +1459,7 @@ function renderProgress() {
       h('div', { class: 'row' }, input, logBtn),
       h('p', { class: 'small faint', style: { marginBottom: 0 }, text: 'Best: same time each morning, after the bathroom, before eating. Day to day swings are normal; the trend line is what counts.' }),
     ),
-    h('section', { class: 'card chart' }, h('h2', { text: 'Weight trend' }), weightChart(p.goalLb, s)),
+    h('section', { class: 'card chart' }, h('h2', { text: 'Weight trend' }), weightChart(t.goalLb, s)),
     adaptiveCard,
     h('section', { class: 'card' },
       h('h2', { text: 'Last 7 days' }),
@@ -1823,6 +1850,7 @@ function renderSettings() {
         h('div', { class: 'stat' }, h('b', { class: 'num', text: `${t.protein} g` }), h('span', { text: 'Protein goal' })),
         h('div', { class: 'stat' }, h('b', { class: 'num', text: `${t.carbs} / ${t.fat} g` }), h('span', { text: 'Carbs / fat goal' })),
       ),
+      t.goalRaised ? h('div', { class: 'note warn', id: 'goal-raised', style: { marginTop: '10px' }, text: 'Your saved goal weight is too low for your height, so Fuel is using a safer one. You can change it below. If you are worried about your weight or eating, a doctor or an adult you trust can help.' }) : null,
       t.floored ? h('div', { class: 'note warn', style: { marginTop: '10px' }, text: `Your goal is held at the ${fmt(t.floor)} cal safety minimum, so real loss is about ${t.pace} lb a week.` }) : null,
       t.paceCapped ? h('div', { class: 'note warn', style: { marginTop: '10px' }, text: `Pace capped at ${t.allowedPace} lb a week (about 1% of your weight). Faster than that mostly costs muscle.` }) : null,
       h('p', { class: 'small muted', text: `${cap(p.sex)}, ${p.age}, ${s === 'metric' ? Math.round(p.heightCm) + ' cm' : `${ht.ft}′${ht.inch}″`}, ${actLabel.toLowerCase()} activity.` }),
@@ -1871,20 +1899,64 @@ function renderSettings() {
     ),
     h('section', { class: 'card stack' },
       h('h2', { text: 'Backup' }),
-      h('p', { class: 'small muted', style: { margin: 0 }, text: 'Your data stays on this phone. Save a backup now and then so you never lose your history.' }),
+      h('p', { class: 'small muted', style: { margin: 0 }, text: 'Your food and weight stay on this phone. Save a backup now and then so you never lose your history.' }),
       h('div', { class: 'grid2' },
         h('button', { class: 'btn', text: 'Save backup', id: 'export', onclick: exportBackup }),
         h('label', { class: 'btn', for: 'import-file', text: 'Restore' }),
       ),
       fileInput,
     ),
+    feedbackSection(),
+    privacySection(),
     h('section', { class: 'card stack' },
       h('h2', { text: 'About' }),
       h('p', { class: 'small muted', style: { margin: 0 }, text: 'Calorie goal uses the Mifflin-St Jeor equation, then learns from your weigh-ins. Food data: USDA FoodData Central, Open Food Facts and each restaurant\'s published nutrition. This is a tracking tool, not medical advice.' }),
       h('button', { class: 'btn danger block', text: 'Erase all data', onclick: () => confirmSheet('This deletes your profile, food log and weigh-ins from this phone. Save a backup first if you might want it.', 'Erase everything', () => {
-        state = store.emptyState(); persist(); applyAppearance(); navigate('today');
+        state = store.emptyState(); stats.forget(); persist(); applyAppearance(); navigate('today');
       }) }),
     ),
+  );
+}
+
+// Taps only, no typing, so nothing personal can be sent by accident
+const RATINGS = [['feedback-love', 'Love it'], ['feedback-ok', 'It\'s ok'], ['feedback-bad', 'Not great']];
+const WISHES = [
+  ['feedback-want-foods', 'More foods'], ['feedback-want-restaurants', 'More restaurants'], ['feedback-want-speed', 'Faster logging'],
+  ['feedback-found-bug', 'Something broke'], ['feedback-confusing', 'It\'s confusing'],
+];
+const feedbackSent = new Set();
+function feedbackSection() {
+  if (!stats.configured && !FEEDBACK_FORM_URL) return null;
+  const btn = ([name, label]) => h('button', {
+    class: 'btn sm', 'data-feedback': name, text: feedbackSent.has(name) ? `✓ ${label}` : label, disabled: feedbackSent.has(name),
+    onclick: async (e) => {
+      const el = e.currentTarget;
+      el.disabled = true;
+      if (await stats.feedback(name)) { feedbackSent.add(name); el.textContent = `✓ ${label}`; toast('Sent. Thank you!'); } else { el.disabled = false; toast('Could not send. Check your connection.'); }
+    },
+  });
+  const row = (list) => h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px' } }, list.map(btn));
+  return h('section', { class: 'card stack', id: 'feedback' },
+    h('h2', { text: 'Feedback' }),
+    stats.configured ? [
+      h('p', { class: 'small muted', style: { margin: 0 }, text: 'Tap any that fit. It is anonymous: only the button you tapped is sent.' }),
+      h('span', { class: 'label', text: 'How is Fuel?' }), row(RATINGS),
+      h('span', { class: 'label', text: 'What should be better?' }), row(WISHES),
+    ] : null,
+    FEEDBACK_FORM_URL ? h('a', { class: 'btn block', href: FEEDBACK_FORM_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Write a message' }) : null,
+  );
+}
+
+const COUNT_NOTE = 'Fuel counts anonymous totals, like how many phones opened it today. Your food, weight, age and name are never sent.';
+function privacySection() {
+  if (!stats.configured) return null;
+  return h('section', { class: 'card stack', id: 'privacy' },
+    h('h2', { text: 'Privacy' }),
+    h('p', { class: 'small muted', style: { margin: 0 }, text: `${COUNT_NOTE} The counts go to GoatCounter, which also sees your country, browser and phone type but says it does not store IP addresses.` }),
+    h('div', { class: 'seg' }, [[false, 'Count me'], [true, 'Don\'t count me']].map(([off, l]) => h('button', {
+      class: stats.isOff() === off ? 'on' : '', text: l, 'data-stats-off': String(off),
+      onclick: () => { stats.setOff(off); if (!off) stats.opened(todayISO(), { homeScreen: inHomeScreenApp }); rerender(); },
+    }))),
   );
 }
 
@@ -1958,6 +2030,11 @@ function renderOnboarding() {
       saveBtn.disabled = true;
       return;
     }
+    if (goalTooLow(r.profile)) {
+      put(result, h('div', { class: 'note warn', id: 'goal-too-low', style: { textAlign: 'left' }, text: 'That goal is too low for your height, so Fuel will not set it. Pick a higher goal, or enter your current weight to hold steady. If you are worried about your weight or eating, a doctor or an adult you trust can help.' }));
+      saveBtn.disabled = true;
+      return;
+    }
     saveBtn.disabled = false;
     const t = computeTargets(r.profile, { today: todayISO() });
     put(result, 
@@ -1982,13 +2059,14 @@ function renderOnboarding() {
 
   saveBtn.addEventListener('click', () => {
     const r = parsed();
-    if (!r.ok) return;
+    if (!r.ok || goalTooLow(r.profile)) return;
     const prevWeight = p ? store.currentWeight(state) : null;
     state.profile = { ...r.profile, weightLb: p ? p.weightLb : r.profile.weightLb };
     if (!p || Math.abs(prevWeight - r.profile.weightLb) > 0.05) store.logWeight(state, todayISO(), r.profile.weightLb);
     if (!p) state.profile.startDate = todayISO();
     persist();
     editingProfile = false;
+    if (!p) stats.once('setup-done');
     navigate(p ? 'me' : 'today');
     toast(p ? 'Profile saved' : 'All set. Log your first meal!');
     const pending = takePendingCard();
@@ -2025,6 +2103,7 @@ function renderOnboarding() {
     ),
     result,
     saveBtn,
+    !p && stats.configured ? h('p', { class: 'small faint', text: `${COUNT_NOTE} You can turn this off under Me.` }) : null,
     h('div', { style: { height: '30px' } }),
   );
 }
@@ -2075,10 +2154,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && todayISO() !== lastDay) {
     if (viewDate === lastDay) viewDate = todayISO();
     lastDay = todayISO();
+    stats.opened(lastDay, { homeScreen: inHomeScreenApp });
     rerender();
   }
 });
 route();
+stats.opened(todayISO(), { homeScreen: inHomeScreenApp });
+countFood();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is a bonus */ });

@@ -24,7 +24,13 @@ A minimal calorie tracker that runs on your phone as a home-screen web app. You 
 | **Friends & stars** | Share a snapshot card of your week as a link. When you and a friend both had a good week (5 of 7 days logged and between 80% and 105% of goal), you each earn a star. Stars show on Today. Weight is only shared if you turn it on. No accounts or server: the link carries the card |
 | **Me** | Your numbers explained, light / dark / match-phone theme, green / blue / purple / pink accent, units (imperial / metric), plan rotation, water goal, manage your foods, backup and restore, erase |
 
-Works offline after the first visit. All data stays on your phone.
+Works offline after the first visit. Your food, weight and profile stay on your phone.
+
+**Repeat a meal:** an empty meal shows a one-tap button to log the same thing you had last time (past 7 days).
+
+**Safe goals:** Fuel will not set a weight loss goal below BMI 18.5 for your height, and old profiles or backups with one use a safer goal. Holding or gaining weight is always allowed.
+
+**Anonymous counts and feedback:** off until `js/config.js` has a GoatCounter code. When on, only the fixed event names in `js/stats.js` are sent (like "active-day"), never food, weight, age or an ID. Anyone can opt out under Me.
 
 ## How the calorie goal works
 
