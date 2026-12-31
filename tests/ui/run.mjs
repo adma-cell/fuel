@@ -883,6 +883,57 @@ try {
     await ctx.close();
   });
 
+  await step('phones are asked to install before setup, once', async () => {
+    const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+    const open = async (userAgent) => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent, permissions: ['clipboard-read', 'clipboard-write'] });
+      const q = await ctx.newPage();
+      q.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+      await q.goto(BASE);
+      return { ctx, q };
+    };
+    const { ctx, q } = await open(IOS);
+    await q.locator('#install').waitFor();
+    assert.match(await q.locator('.install-steps').innerText(), /Add to Home Screen/);
+    await q.screenshot({ path: path.join(shots, 'install.png') });
+    await q.click('#install-skip'); // no box ticked: carry on now, ask again later
+    for (const [k, v] of [['age', '16'], ['ft', '5'], ['inch', '10'], ['weight', '160'], ['goal', '165']]) await q.fill(`input[name=${k}]`, v);
+    await q.click('#onboard-save');
+    await q.click('#install-how');
+    assert.match(await q.locator('.sheet').innerText(), /Save backup/);
+    await q.locator('.sheet .icon-btn[aria-label="Close"]').click();
+    await q.waitForTimeout(400);
+    await q.click('#install-never');
+    await q.reload();
+    await q.locator('.gauge').waitFor();
+    assert.equal(await q.locator('#install-card').count(), 0);
+    // a friend with a week on file can be messaged
+    await q.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('fuel.v1'));
+      s.friends = [{ id: 'f1', name: 'Sam', cards: [{ v: 1, i: 'f1', n: 'Sam', d: '2026-12-30', o: 6, s: 9, k: 2, g: 1, t: '2221222' }] }];
+      localStorage.setItem('fuel.v1', JSON.stringify(s));
+      Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true });
+    });
+    await q.reload();
+    await q.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }));
+    await q.click('a[data-tab=progress]');
+    await q.click('[data-cheer=f1]');
+    await q.waitForTimeout(400);
+    await q.screenshot({ path: path.join(shots, 'cheer.png') });
+    await q.locator('.cheer', { hasText: '9 day streak' }).click();
+    await q.click('#cheer-send');
+    assert.match(await q.evaluate(() => navigator.clipboard.readText()), /9 day streak/);
+    await ctx.close();
+    const b = await open(`${IOS} Instagram 400.0`);
+    assert.match(await b.q.locator('.install-steps').innerText(), /inside another app/);
+    await b.q.screenshot({ path: path.join(shots, 'install-instagram.png') });
+    await b.q.check('#install-skip-forever');
+    await b.q.click('#install-skip');
+    await b.q.reload();
+    await b.q.getByText('Tell me about you').waitFor();
+    await b.ctx.close();
+  });
+
   await step('data survives a reload', async () => {
     await page.click('a[data-tab=today]');
     const before = await text('.gauge .center');

@@ -1,6 +1,6 @@
 // Offline support. App files are cached on install; the app works with no signal.
 // Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'fuel-v1.9.0';
+const VERSION = 'fuel-v1.10.0';
 const FILES = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const FILES = [
   './js/store.js',
   './js/config.js',
   './js/stats.js',
+  './js/install.js',
   './js/foods.js',
   './js/foods-grocery.js',
   './js/restaurants.js',

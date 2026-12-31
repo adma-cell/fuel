@@ -378,3 +378,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 #school-today .row > .btn { flex: none; margin-left: 10px; }
 .milk-toggle { display: block; width: 100%; margin: 0 0 12px; }
 .milk-toggle.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-text); }
+
+/* home screen steps + friend messages */
+.install-steps { margin: 0; padding-left: 24px; display: grid; gap: 12px; font-size: 16px; line-height: 1.4; }
+.install-steps li::marker { color: var(--accent); font-weight: 800; }
+.btn.cheer { padding: 12px 16px; height: auto; white-space: normal; text-align: left; justify-content: flex-start; font-weight: 500; }
+#cheer-text { font-family: inherit; font-size: 16px; }

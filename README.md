@@ -30,6 +30,10 @@ Works offline after the first visit. Your food, weight and profile stay on your 
 
 **Safe goals:** Fuel will not set a weight loss goal below BMI 18.5 for your height, and old profiles or backups with one use a safer goal. Holding or gaining weight is always allowed.
 
+**Home Screen first:** on a phone, new people see how to install Fuel before setup (iPhone apps keep separate data from Safari). "Don't ask me again" is remembered.
+
+**Message a friend:** quick or custom messages, sent through your phone's own share menu.
+
 **Anonymous counts and feedback:** off until `js/config.js` has a GoatCounter code. When on, only the fixed event names in `js/stats.js` are sent (like "active-day"), never food, weight, age or an ID. Anyone can opt out under Me.
 
 ## How the calorie goal works

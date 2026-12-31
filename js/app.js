@@ -23,6 +23,7 @@ import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor
 import * as store from './store.js';
 import { GOATCOUNTER_CODE, FEEDBACK_FORM_URL } from './config.js';
 import { createStats, sendPixel } from './stats.js';
+import { phoneType, inAppBrowser, installSteps, cheersFor } from './install.js';
 import {
   weekStats, buildCard, encodeCard, decodeCard, receiveCard, starCount, starsWith, shareText,
 } from './share.js';
@@ -208,7 +209,7 @@ function route() {
   }
   if (!state.profile) {
     tabbar.hidden = true;
-    put(app, renderOnboarding());
+    put(app, shouldAskInstall() ? renderInstall() : renderOnboarding());
     return;
   }
   tabbar.hidden = false;
@@ -220,6 +221,69 @@ function rerender() {
   const y = window.scrollY;
   route();
   window.scrollTo(0, y);
+}
+
+// ------------------------------------------------------------------ home screen
+const phone = phoneType(navigator.userAgent, navigator.maxTouchPoints);
+const INSTALL_KEY = 'fuel.install';
+let installEvent = null; // Android gives us a real install button
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; if (shouldAskInstall() && !sheetStack.length) rerender(); });
+window.addEventListener('appinstalled', () => { installEvent = null; installAnswered(); rerender(); });
+function installAnswered() { try { localStorage.setItem(INSTALL_KEY, 'done'); } catch { /* asks again next time */ } }
+function shouldAskInstall() {
+  if (!phone || inHomeScreenApp || inFrame) return false;
+  try { return localStorage.getItem(INSTALL_KEY) !== 'done'; } catch { return true; }
+}
+function installGuide() {
+  const inApp = inAppBrowser(navigator.userAgent);
+  return [
+    installEvent && !inApp ? h('button', { class: 'btn primary block', id: 'install-now', text: 'Install Fuel', onclick: async () => {
+      const ev = installEvent;
+      installEvent = null;
+      ev.prompt();
+      const { outcome } = await ev.userChoice;
+      if (outcome === 'accepted') installAnswered();
+      rerender();
+    } }) : h('ol', { class: 'install-steps' }, installSteps(phone, inApp).map((t) => h('li', { text: t }))),
+    inApp ? h('button', { class: 'btn block', id: 'copy-site', text: 'Copy the link', onclick: async () => {
+      try { await navigator.clipboard.writeText(location.origin + location.pathname); toast('Copied. Paste it into your browser.'); } catch { toast('Copying is blocked here. Use the menu instead.'); }
+    } }) : null,
+  ];
+}
+// Asked before setup on purpose: an iPhone Home Screen app has its own storage, so anything
+// typed into Safari first would have to be typed again.
+function renderInstall() {
+  const box = h('input', { type: 'checkbox', id: 'install-skip-forever' });
+  let pending = false;
+  try { pending = !!localStorage.getItem(PENDING_KEY); } catch { /* fine */ }
+  return h('div', { id: 'install' },
+    h('div', { class: 'hero' }, h('div', { class: 'logo', text: 'F' }), h('h1', { text: 'First, make Fuel an app' }),
+      h('p', { class: 'muted', text: 'It takes about 20 seconds. No app store and no account.' })),
+    h('section', { class: 'card stack' }, installGuide(),
+      phone === 'ios' ? h('div', { class: 'note', text: 'Do this before you set up. On iPhone the app keeps its own data, so anything you enter here won\'t carry over.' }) : null,
+      pending && phone === 'ios' ? h('div', { class: 'small muted', text: 'Your friend\'s card: after setup, open their link again and tap "Copy card".' }) : null),
+    h('label', { class: 'toggle-row' }, box, h('span', { text: 'Don\'t ask me again' })),
+    h('button', { class: 'btn block', id: 'install-skip', text: 'Keep using the browser', onclick: () => {
+      if (box.checked) installAnswered();
+      put(document.getElementById('app'), renderOnboarding());
+      window.scrollTo(0, 0);
+    } }),
+  );
+}
+function installCard() {
+  if (!shouldAskInstall()) return null;
+  return h('section', { class: 'card stack', id: 'install-card' },
+    h('h2', { style: { margin: 0 }, text: 'Put Fuel on your Home Screen' }),
+    h('p', { class: 'small muted', style: { margin: 0 }, text: 'It opens like an app, so you won\'t have to find this page again.' }),
+    h('div', { class: 'grid2' },
+      h('button', { class: 'btn primary', text: 'Show me how', id: 'install-how', onclick: () => openSheet(() => ({
+        title: 'Add Fuel to your Home Screen',
+        body: h('div', { class: 'stack' },
+          phone === 'ios' ? h('div', { class: 'note', text: 'Keep your history: go to Me and tap "Save backup" first. After you open the new app, set it up, then use Restore under Me.' }) : null,
+          installGuide()),
+      })) }),
+      h('button', { class: 'btn', text: 'Don\'t ask again', id: 'install-never', onclick: () => { installAnswered(); rerender(); } })),
+  );
 }
 
 // ------------------------------------------------------------------ gauge
@@ -407,7 +471,7 @@ function renderToday() {
     ),
   );
 
-  return h('div', {}, top, gaugeCard, addBtn, quick, schoolCard, planCard, mealsBar, ...mealCards, limitsCard, waterCard);
+  return h('div', {}, top, gaugeCard, addBtn, quick, installCard(), schoolCard, planCard, mealsBar, ...mealCards, limitsCard, waterCard);
 }
 
 // One tap to log the same meal as last time
@@ -1575,13 +1639,38 @@ function friendsSection() {
         h('div', { class: 'main' },
           h('div', { class: 'name', text: f.name }),
           h('div', { class: 'sub', text: `${niceDate(last.d)} · ${last.o}/7 on track · ${last.s} day streak` }),
-          weekDots(last.t)),
+          weekDots(last.t),
+          h('button', { class: 'link', 'data-cheer': f.id, text: 'Send a message', onclick: () => cheerSheet(f) })),
         h('span', { class: 'star-chip num', title: 'Stars earned together', text: `★ ${starsWith(state, f.id)}` }),
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${f.name}`, text: '✕', onclick: () => confirmSheet(`Remove ${f.name}? Stars you already earned stay.`, 'Remove', () => {
           state.friends = state.friends.filter((x) => x.id !== f.id); persist(); rerender();
         }) }));
     })) : h('p', { class: 'small faint', style: { margin: 0 }, text: 'No friends yet. Share your card and ask them to send theirs back.' }),
   );
+}
+
+// Quick messages go out through the phone's own texting or chat apps, so Fuel never stores them
+function cheerSheet(f) {
+  const last = f.cards.at(-1);
+  const box = h('textarea', { id: 'cheer-text', class: 'share-box', rows: 3, maxlength: 200, 'aria-label': 'Your message' });
+  const picks = cheersFor(f.name, last);
+  box.value = picks[0];
+  openSheet(() => ({
+    title: `Message ${f.name}`,
+    body: h('div', { class: 'stack' },
+      h('div', {}, weekDots(last.t, true), h('div', { class: 'small muted', text: `As of ${niceDate(last.d).toLowerCase()}: ${last.o}/7 days on track, ${last.s} day streak` })),
+      h('span', { class: 'label', text: 'Quick messages' }),
+      h('div', { class: 'stack' }, picks.map((t) => h('button', { class: 'btn block cheer', text: t, onclick: () => { box.value = t; } }))),
+      h('span', { class: 'label', text: 'Or write your own' }), box),
+    foot: h('button', { class: 'btn primary block', id: 'cheer-send', text: 'Send', onclick: async () => {
+      const text = box.value.trim();
+      if (!text) { toast('Write something first'); return; }
+      try {
+        if (navigator.share && !inFrame) { await navigator.share({ text }); closeSheet(); return; }
+      } catch (err) { if (err && err.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(text); closeSheet(); toast('Copied. Paste it in a text.'); } catch { toast('Copying is blocked here'); }
+    } }),
+  }));
 }
 
 function renderFriendCard(token) {
@@ -1912,7 +2001,7 @@ function renderSettings() {
       h('h2', { text: 'About' }),
       h('p', { class: 'small muted', style: { margin: 0 }, text: 'Calorie goal uses the Mifflin-St Jeor equation, then learns from your weigh-ins. Food data: USDA FoodData Central, Open Food Facts and each restaurant\'s published nutrition. This is a tracking tool, not medical advice.' }),
       h('button', { class: 'btn danger block', text: 'Erase all data', onclick: () => confirmSheet('This deletes your profile, food log and weigh-ins from this phone. Save a backup first if you might want it.', 'Erase everything', () => {
-        state = store.emptyState(); stats.forget(); persist(); applyAppearance(); navigate('today');
+        state = store.emptyState(); stats.forget(); try { localStorage.removeItem(INSTALL_KEY); } catch { /* fine */ } persist(); applyAppearance(); navigate('today');
       }) }),
     ),
   );
