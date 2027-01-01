@@ -1,5 +1,6 @@
 // Saving and loading. Everything lives in one JSON blob in localStorage.
 // Works with any Storage-like object so tests can pass a fake one.
+import { getSport } from './sports.js';
 import { todayISO } from './calc.js';
 
 export const KEY = 'fuel.v1';
@@ -9,7 +10,7 @@ export function emptyState() {
   return {
     v: VERSION,
     profile: null,
-    settings: { units: 'imperial', rotationWeeks: 1, waterGoal: 8, theme: 'dark', accent: 'green', collapsed: {} },
+    settings: { units: 'imperial', rotationWeeks: 1, waterGoal: 8, theme: 'light', sport: 'classic', collapsed: {} },
     entries: [],
     weights: [],
     water: {},
@@ -73,8 +74,9 @@ export function migrate(data) {
     if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   }
   if (!out.settings.collapsed || typeof out.settings.collapsed !== 'object') out.settings.collapsed = {};
-  if (!['dark', 'light', 'system'].includes(out.settings.theme)) out.settings.theme = 'dark';
-  if (!['green', 'blue', 'purple', 'pink'].includes(out.settings.accent)) out.settings.accent = 'green';
+  if (!['dark', 'light', 'system'].includes(out.settings.theme)) out.settings.theme = 'light';
+  delete out.settings.accent; // replaced by sport looks in v2
+  out.settings.sport = getSport(out.settings.sport).key;
   if (!out.me || typeof out.me !== 'object' || typeof out.me.id !== 'string') out.me = { id: uid(), name: '' };
   out.v = VERSION;
   return out;

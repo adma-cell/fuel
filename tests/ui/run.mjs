@@ -676,37 +676,36 @@ try {
     await closeSheet();
   });
 
-  await step('appearance: light mode and accent colors', async () => {
+  await step('customize: every sport, light, dark and match phone', async () => {
+    const attr = (k) => page.evaluate((key) => document.documentElement.dataset[key], k);
     await page.click('a[data-tab=me]');
     await page.locator('#appearance').scrollIntoViewIfNeeded();
-    await page.click('[data-theme-opt=light]');
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(244, 245, 247)');
-    await page.click('[data-accent-opt=purple]');
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.accent), 'purple');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#7c3aed');
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(shots, 'sport-picker.png') });
+    for (const sport of ['hockey', 'soccer', 'basketball', 'football', 'baseball', 'tennis', 'swimming', 'classic']) {
+      await page.click(`[data-sport-opt=${sport}]`);
+      assert.equal(await attr('sport'), sport);
+      for (const theme of ['dark', 'light']) {
+        await page.click(`[data-theme-opt=${theme}]`);
+        await page.click('a[data-tab=today]');
+        await page.locator('.gauge').waitFor();
+        assert.equal(await page.locator('.surface').count(), sport === 'classic' ? 0 : 1);
+        await page.waitForTimeout(1000);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
+        await page.screenshot({ path: path.join(shots, `sport-${sport}-${theme}.png`) });
+        await page.click('a[data-tab=me]');
+      }
+    }
+    await page.click('[data-sport-opt=hockey]');
     await page.reload();
-    await page.locator('#appearance').waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', 'theme applied before first paint after reload');
-    await page.click('a[data-tab=today]');
-    await page.locator('.gauge').waitFor();
-    await page.waitForTimeout(900);
-    await page.screenshot({ path: path.join(shots, 'light-purple-today.png') });
-    await page.click('a[data-tab=me]');
+    assert.equal(await attr('sport'), 'hockey', 'sport applied before first paint after reload');
+    await page.click('[data-sport-opt=classic]');
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.click('[data-theme-opt=system]');
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    assert.equal(await attr('theme'), 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForTimeout(200);
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', 'follows the phone setting live');
-    await page.click('[data-accent-opt=blue]');
-    await page.click('[data-theme-opt=dark]');
-    await page.click('a[data-tab=today]');
-    await page.locator('.gauge').waitFor();
-    await page.waitForTimeout(900);
-    await page.screenshot({ path: path.join(shots, 'dark-blue-today.png') });
-    await page.click('a[data-tab=me]');
-    await page.click('[data-accent-opt=green]');
+    assert.equal(await attr('theme'), 'light', 'follows the phone setting live');
   });
 
   await step('BSD school lunch: Today card, add tray, full menu', async () => {

@@ -20,6 +20,7 @@ import {
 import { attachExtras } from './extras.js';
 import { foodBadges, caffeineLimit, limitStatus, SODIUM_LIMIT, SUGAR_DV } from './insights.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor, releaseCamera, cameraIsWarm } from './barcode.js';
+import { SPORTS, getSport, along, W as FIELD_W, H as FIELD_H } from './sports.js';
 import * as store from './store.js';
 import { GOATCOUNTER_CODE, FEEDBACK_FORM_URL } from './config.js';
 import { createStats, sendPixel } from './stats.js';
@@ -104,7 +105,7 @@ function limitWarning(before, n) {
 // ------------------------------------------------------------------ DOM helpers
 function h(tag, props = {}, ...kids) {
   const el = document.createElementNS(
-    ['svg', 'path', 'line', 'circle', 'g', 'text', 'polyline', 'rect'].includes(tag) ? 'http://www.w3.org/2000/svg' : 'http://www.w3.org/1999/xhtml',
+    ['svg', 'path', 'line', 'circle', 'ellipse', 'g', 'text', 'polyline', 'rect'].includes(tag) ? 'http://www.w3.org/2000/svg' : 'http://www.w3.org/1999/xhtml',
     tag,
   );
   for (const [k, v] of Object.entries(props || {})) {
@@ -257,7 +258,7 @@ function renderInstall() {
   let pending = false;
   try { pending = !!localStorage.getItem(PENDING_KEY); } catch { /* fine */ }
   return h('div', { id: 'install' },
-    h('div', { class: 'hero' }, h('div', { class: 'logo', text: 'F' }), h('h1', { text: 'First, make Fuel an app' }),
+    h('div', { class: 'hero' }, h('div', { class: 'logo' }, logoMark()), h('h1', { text: 'First, make Fuel an app' }),
       h('p', { class: 'muted', text: 'It takes about 20 seconds. No app store and no account.' })),
     h('section', { class: 'card stack' }, installGuide(),
       phone === 'ios' ? h('div', { class: 'note', text: 'Do this before you set up. On iPhone the app keeps its own data, so anything you enter here won\'t carry over.' }) : null,
@@ -287,10 +288,61 @@ function installCard() {
 }
 
 // ------------------------------------------------------------------ gauge
+// Fuel's mark: a gauge needle sweeping up. Same drawing as the app icon.
+const logoMark = () => h('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' },
+  h('path', { d: 'M12.5 46 A24 24 0 1 1 51.5 46', fill: 'none', stroke: 'currentColor', 'stroke-width': 8 }),
+  h('path', { d: 'M28 42 L46 18 L36 46 Z', fill: 'currentColor' }));
+const classicPic = () => h('svg', { viewBox: '0 0 320 150', 'aria-hidden': 'true' },
+  h('path', { d: 'M87 130 A84 84 0 1 1 233 130', fill: 'none', stroke: '#efe6ad', opacity: 0.25, 'stroke-width': 18 }),
+  h('path', { d: 'M87 130 A84 84 0 0 1 146 5.2', fill: 'none', stroke: '#efe6ad', 'stroke-width': 18 }));
+// Draw one of the shapes listed in sports.js
+const shapes = (list) => list.map(([tag, attrs]) => h(tag, attrs));
+const shapeSvg = (sport, kids = []) => h('svg', { class: 'surface', viewBox: `0 0 ${FIELD_W} ${FIELD_H}`, 'aria-hidden': 'true' }, shapes(sport.surface), kids);
+let lastPct = { key: '', pct: 0 }; // so the ball moves from where it was, not from the start every time
+
+function fieldGauge(sport, eaten, target) {
+  const left = target - eaten;
+  const pct = target > 0 ? Math.max(0, Math.min(1, eaten / target)) : 0;
+  const trail = h('polyline', { fill: 'none', stroke: sport.trail, 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-dasharray': '0.1 7' });
+  const marker = h('g', { class: 'ball' }, shapes(sport.marker));
+  const place = (v) => {
+    const { at, passed } = along(sport.path, v);
+    trail.setAttribute('points', passed.map((q) => q.map((n) => n.toFixed(1)).join(',')).join(' '));
+    marker.setAttribute('transform', `translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`);
+  };
+  const key = `${sport.key}|${viewDate}`;
+  const from = lastPct.key === key ? lastPct.pct : 0;
+  lastPct = { key, pct };
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  place(still ? pct : from);
+  if (!still && from !== pct) {
+    let t0 = 0;
+    const tick = (now) => {
+      t0 = t0 || now;
+      const k = Math.min(1, (now - t0) / 700);
+      place(from + (pct - from) * (1 - (1 - k) ** 3));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    setTimeout(() => place(pct), 900); // in case frames are paused
+  }
+  const svg = shapeSvg(sport, [trail, marker]);
+  svg.removeAttribute('aria-hidden');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `${Math.round(pct * 100)} percent of today's calories eaten`);
+  return h('div', { class: 'gauge field' },
+    h('div', { class: 'center' },
+      h('div', { class: 'left-num num', text: fmt(Math.abs(left)) }),
+      h('div', { class: 'left-label', text: left >= 0 ? 'calories left' : 'calories over' })),
+    svg);
+}
+
 function gauge(eaten, target) {
+  const sport = getSport(state.settings.sport);
+  if (sport.surface) return fieldGauge(sport, eaten, target);
   const pct = target > 0 ? eaten / target : 0;
   const left = target - eaten;
-  const color = pct >= 1 ? 'var(--over)' : pct >= 0.85 ? 'var(--warn)' : 'var(--accent)';
+  const color = pct >= 1 ? '#ff8a80' : pct >= 0.85 ? '#f2b04a' : 'var(--hero-ink)';
   const cx = 160, cy = 160, r = 130;
   const pt = (deg, rad = r) => {
     const a = (deg * Math.PI) / 180;
@@ -304,7 +356,7 @@ function gauge(eaten, target) {
     const deg = 210 - i * 24;
     const [x1, y1] = pt(deg, r - 24);
     const [x2, y2] = pt(deg, r - (i % 5 === 0 ? 36 : 30));
-    ticks.push(h('line', { x1, y1, x2, y2, stroke: 'var(--faint)', 'stroke-width': i % 5 === 0 ? 2.5 : 1.5, 'stroke-linecap': 'round' }));
+    ticks.push(h('line', { x1, y1, x2, y2, stroke: 'var(--hero-ink)', opacity: 0.6, 'stroke-width': i % 5 === 0 ? 2.5 : 1.5, 'stroke-linecap': 'round' }));
   }
   const fillPct = Math.max(0, Math.min(1, pct)) * 100;
   const needleDeg = Math.max(0, Math.min(1.04, pct)) * 240;
@@ -312,14 +364,14 @@ function gauge(eaten, target) {
   const [ax, ay] = pt(210, r - 22);
   const [bx, by] = pt(210, r - 50);
   const svg = h('svg', { viewBox: '0 0 320 232', role: 'img', 'aria-label': `${fmt(Math.abs(left))} calories ${left >= 0 ? 'left' : 'over'}` },
-    h('path', { d: arc, fill: 'none', stroke: 'var(--card-2)', 'stroke-width': 18, 'stroke-linecap': 'round' }),
+    h('path', { d: arc, fill: 'none', stroke: 'color-mix(in srgb, var(--hero-ink) 20%, transparent)', 'stroke-width': 18 }),
     h('path', {
-      class: 'arc-fill', d: arc, fill: 'none', stroke: color, 'stroke-width': 18, 'stroke-linecap': 'round',
+      class: 'arc-fill', d: arc, fill: 'none', stroke: color, 'stroke-width': 18,
       pathLength: 100, 'stroke-dasharray': '100 100', 'stroke-dashoffset': 100,
     }),
     ...ticks,
     h('g', { class: 'needle', style: { transform: 'rotate(0deg)' } },
-      h('line', { x1: ax, y1: ay, x2: bx, y2: by, stroke: 'var(--text)', 'stroke-width': 6, 'stroke-linecap': 'round' }),
+      h('line', { x1: ax, y1: ay, x2: bx, y2: by, stroke: 'var(--hero-ink)', 'stroke-width': 6, 'stroke-linecap': 'round' }),
     ),
   );
   // animate in on next frame
@@ -332,7 +384,7 @@ function gauge(eaten, target) {
   return h('div', { class: 'gauge' },
     svg,
     h('div', { class: 'center' },
-      h('div', { class: 'left-num num', style: { color: left < 0 ? 'var(--over)' : 'var(--text)' }, text: fmt(Math.abs(left)) }),
+      h('div', { class: 'left-num num', text: fmt(Math.abs(left)) }),
       h('div', { class: 'left-label', text: left >= 0 ? 'calories left' : 'calories over' }),
     ),
   );
@@ -366,12 +418,10 @@ function renderToday() {
       : h('button', { class: 'btn sm', text: 'Today', onclick: () => { viewDate = todayISO(); rerender(); } }),
   );
 
-  const gaugeCard = h('section', { class: 'card gauge-card', 'aria-label': 'Calories' },
+  const gaugeCard = h('section', { class: 'gauge-card', 'aria-label': 'Calories' },
     gauge(tot.kcal, t.target),
     h('div', { class: 'gauge-stats num' },
-      h('div', {}, h('b', { text: fmt(t.target) }), h('span', { text: 'Goal' })),
-      h('div', {}, h('b', { text: fmt(tot.kcal) }), h('span', { text: 'Eaten' })),
-      h('div', {}, h('b', { text: fmt(Math.max(0, t.target - tot.kcal)) }), h('span', { text: 'Left' })),
+      `You've eaten ${fmt(tot.kcal)} of ${fmt(t.target)}`,
     ),
     h('div', { class: 'macros' },
       macroBar('Protein', tot.p, t.protein, 'var(--protein)'),
@@ -382,7 +432,7 @@ function renderToday() {
 
   const limitsCard = limitsSection(tot);
 
-  const addBtn = h('button', { class: 'btn primary add-main', id: 'add-food', onclick: () => openAdd({}) }, '+ Add meal');
+  const addBtn = h('button', { class: 'btn primary add-main', id: 'add-food', onclick: () => openAdd({}) }, 'Add food');
   const quick = h('div', { class: 'quick-row' },
     h('button', { class: 'btn', onclick: () => openAdd({ tab: 'scan' }) }, scanIcon(), 'Scan'),
     h('button', { class: 'btn', onclick: () => openAdd({ tab: 'out' }) }, 'Eat out'),
@@ -471,7 +521,7 @@ function renderToday() {
     ),
   );
 
-  return h('div', {}, top, gaugeCard, addBtn, quick, installCard(), schoolCard, planCard, mealsBar, ...mealCards, limitsCard, waterCard);
+  return h('div', {}, h('div', { class: 'hero-band' }, top, gaugeCard), addBtn, quick, installCard(), schoolCard, planCard, mealsBar, ...mealCards, limitsCard, waterCard);
 }
 
 // One tap to log the same meal as last time
@@ -1946,17 +1996,17 @@ function renderSettings() {
       h('button', { class: 'btn block', text: 'Edit profile and goal', id: 'edit-profile', onclick: () => { editingProfile = true; rerenderOnboard(); } }),
     ),
     h('section', { class: 'card stack', id: 'appearance' },
-      h('h2', { text: 'Appearance' }),
+      h('h2', { text: 'Customize' }),
       h('span', { class: 'label', text: 'Theme' }),
       h('div', { class: 'seg' }, [['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([k, l]) => h('button', {
         class: state.settings.theme === k ? 'on' : '', text: l, 'data-theme-opt': k,
         onclick: () => { state.settings.theme = k; persist(); applyAppearance(); rerender(); },
       }))),
-      h('span', { class: 'label', text: 'Accent color' }),
-      h('div', { class: 'swatches' }, ACCENTS.map(([k, l]) => h('button', {
-        class: `swatch${state.settings.accent === k ? ' on' : ''}`, 'data-accent-opt': k, 'aria-label': `${l} accent`, 'aria-pressed': String(state.settings.accent === k),
-        onclick: () => { state.settings.accent = k; persist(); applyAppearance(); rerender(); },
-      }, h('i', { class: `dot-${k}` }), h('span', { text: l })))),
+      h('span', { class: 'label', text: 'Sport' }),
+      h('div', { class: 'sports' }, SPORTS.map((sp) => h('button', {
+        class: `sport${state.settings.sport === sp.key ? ' on' : ''}`, 'data-sport-opt': sp.key, 'aria-pressed': String(state.settings.sport === sp.key),
+        onclick: () => { state.settings.sport = sp.key; persist(); applyAppearance(); rerender(); },
+      }, h('span', { class: 'pic', style: { background: sp.color } }, sp.surface ? shapeSvg(sp, [h('g', { transform: `translate(${along(sp.path, 0.45).at.join(' ')}) scale(1.5)` }, shapes(sp.marker))]) : classicPic()), sp.label))),
     ),
     h('section', { class: 'card stack' },
       h('h2', { text: 'Preferences' }),
@@ -2168,7 +2218,7 @@ function renderOnboarding() {
     p ? h('div', { class: 'topbar' },
       h('button', { class: 'back', text: '‹ Back', onclick: () => { editingProfile = false; rerender(); } }),
       h('h1', { text: 'Edit profile' }), h('span', { style: { width: '50px' } }))
-      : h('div', { class: 'hero' }, h('div', { class: 'logo', text: 'F' }), h('h1', { text: 'Fuel' }), h('p', { class: 'muted', text: 'Tell me about you and I will work out how much to eat each day.' })),
+      : h('div', { class: 'hero' }, h('div', { class: 'logo' }, logoMark()), h('h1', { text: 'Fuel' }), h('p', { class: 'muted', text: 'Tell me about you and I will work out how much to eat each day.' })),
     h('section', { class: 'card' },
       s2('Sex (for the calorie formula)'),
       h('div', { class: 'seg' }, segBtn('sex', 'male', 'Male'), segBtn('sex', 'female', 'Female')),
@@ -2202,17 +2252,17 @@ const _renderSettings = renderSettings;
 routes.me = () => (editingProfile ? renderOnboarding() : _renderSettings());
 
 // ------------------------------------------------------------------ appearance
-const ACCENTS = [['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink']];
 const lightQuery = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
 function applyAppearance() {
-  const pref = state.settings.theme || 'dark';
+  const pref = state.settings.theme || 'light';
   const theme = pref === 'system' ? (lightQuery && lightQuery.matches ? 'light' : 'dark') : pref;
   document.documentElement.setAttribute('data-theme', theme);
-  document.documentElement.setAttribute('data-accent', state.settings.accent || 'green');
+  const sport = getSport(state.settings.sport);
+  document.documentElement.setAttribute('data-sport', sport.key);
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f5f7' : '#0d0f12');
+  if (meta) meta.setAttribute('content', sport.color);
   const bar = document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]');
-  if (bar) bar.setAttribute('content', theme === 'light' ? 'default' : 'black-translucent');
+  if (bar) bar.setAttribute('content', 'black-translucent');
 }
 if (lightQuery && lightQuery.addEventListener) {
   lightQuery.addEventListener('change', () => { if (state.settings.theme === 'system') applyAppearance(); });

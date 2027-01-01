@@ -30,6 +30,8 @@ Works offline after the first visit. Your food, weight and profile stay on your 
 
 **Safe goals:** Fuel will not set a weight loss goal below BMI 18.5 for your height, and old profiles or backups with one use a safer goal. Holding or gaining weight is always allowed.
 
+**Customize:** under Me, pick Classic or a sport (hockey, soccer, basketball, football, baseball, tennis, swimming). Each changes the colors and turns the gauge into that sport's field, with the ball or puck moving as you eat. Colors live at the top of `css/app.css`, drawings in `js/sports.js`. Works in light, dark or match-phone mode. Type is Archivo (open license, in `fonts/`).
+
 **Home Screen first:** on a phone, new people see how to install Fuel before setup (iPhone apps keep separate data from Safari). "Don't ask me again" is remembered.
 
 **Message a friend:** quick or custom messages, sent through your phone's own share menu.
