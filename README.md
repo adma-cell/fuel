@@ -32,6 +32,8 @@ Works offline after the first visit. Your food, weight and profile stay on your 
 
 **Customize:** under Me, pick Classic or a sport (hockey, soccer, basketball, football, baseball, tennis, swimming). Each changes the colors and turns the gauge into that sport's field, with the ball or puck moving as you eat. Colors live at the top of `css/app.css`, drawings in `js/sports.js`. Works in light, dark or match-phone mode. Type is Archivo (open license, in `fonts/`).
 
+**Motion** (`js/motion.js`): hold to confirm on deletes, tabs that glide, switches that squash, sheets that grow from the button you tapped, water that sloshes, and a barcode lookup that shimmers into the food. All of it turns off with Reduce Motion.
+
 **Home Screen first:** on a phone, new people see how to install Fuel before setup (iPhone apps keep separate data from Safari). "Don't ask me again" is remembered.
 
 **Message a friend:** quick or custom messages, sent through your phone's own share menu.

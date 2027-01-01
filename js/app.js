@@ -21,6 +21,7 @@ import { attachExtras } from './extras.js';
 import { foodBadges, caffeineLimit, limitStatus, SODIUM_LIMIT, SUGAR_DV } from './insights.js';
 import { lookupBarcode, startScanner, cameraSupported, validCheckDigit, torchFor, releaseCamera, cameraIsWarm } from './barcode.js';
 import { SPORTS, getSport, along, W as FIELD_W, H as FIELD_H } from './sports.js';
+import { growFromTap, watchPills, holdToConfirm, fillWater } from './motion.js';
 import * as store from './store.js';
 import { GOATCOUNTER_CODE, FEEDBACK_FORM_URL } from './config.js';
 import { createStats, sendPixel } from './stats.js';
@@ -293,8 +294,8 @@ const logoMark = () => h('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' },
   h('path', { d: 'M12.5 46 A24 24 0 1 1 51.5 46', fill: 'none', stroke: 'currentColor', 'stroke-width': 8 }),
   h('path', { d: 'M28 42 L46 18 L36 46 Z', fill: 'currentColor' }));
 const classicPic = () => h('svg', { viewBox: '0 0 320 150', 'aria-hidden': 'true' },
-  h('path', { d: 'M87 130 A84 84 0 1 1 233 130', fill: 'none', stroke: '#ffffff', opacity: 0.25, 'stroke-width': 18 }),
-  h('path', { d: 'M87 130 A84 84 0 0 1 146 5.2', fill: 'none', stroke: '#ffffff', 'stroke-width': 18 }));
+  h('path', { d: 'M87 130 A84 84 0 1 1 233 130', fill: 'none', stroke: '#0f2a43', opacity: 0.22, 'stroke-width': 18 }),
+  h('path', { d: 'M87 130 A84 84 0 0 1 146 5.2', fill: 'none', stroke: '#0f2a43', 'stroke-width': 18 }));
 // Draw one of the shapes listed in sports.js
 const shapes = (list) => list.map(([tag, attrs]) => h(tag, attrs));
 const shapeSvg = (sport, kids = []) => h('svg', { class: 'surface', viewBox: `0 0 ${FIELD_W} ${FIELD_H}`, 'aria-hidden': 'true' }, shapes(sport.surface), kids);
@@ -342,7 +343,7 @@ function gauge(eaten, target) {
   if (sport.surface) return fieldGauge(sport, eaten, target);
   const pct = target > 0 ? eaten / target : 0;
   const left = target - eaten;
-  const color = pct > 1 ? 'var(--fat)' : 'var(--ring)';
+  const color = pct > 1 ? 'var(--ring-over)' : 'var(--ring)';
   const cx = 160, cy = 160, r = 130;
   const pt = (deg, rad = r) => {
     const a = (deg * Math.PI) / 180;
@@ -510,10 +511,12 @@ function renderToday() {
 
   const waterCount = state.water[viewDate] || 0;
   const goal = state.settings.waterGoal;
+  const water = h('path', {});
+  fillWater(water, Math.min(1, waterCount / goal) * 0.94, viewDate);
   const waterCard = h('section', { class: 'card' },
     h('div', { class: 'row between' }, h('h2', { style: { margin: 0 }, text: 'Water' }), h('span', { class: 'small muted num', text: `${waterCount} / ${goal} glasses (8 oz)` })),
     h('div', { class: 'water', style: { marginTop: '10px' } },
-      h('div', { class: 'drops' }, Array.from({ length: Math.max(goal, waterCount) }, (_, i) => h('i', { class: i < waterCount ? 'on' : '' }))),
+      h('div', { class: 'tank' }, h('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, water)),
       h('div', { class: 'stepper' },
         h('button', { 'aria-label': 'Remove a glass', text: '−', onclick: () => { store.addWater(state, viewDate, -1); persist(); rerender(); } }),
         h('button', { 'aria-label': 'Add a glass', text: '+', onclick: () => { store.addWater(state, viewDate, 1); persist(); rerender(); } }),
@@ -614,6 +617,7 @@ function openSheet(view, { short = false } = {}) {
   put(root, scrim, sheet);
   attachSwipeToClose(sheet, scrim);
   drawSheet();
+  growFromTap(sheet);
   requestAnimationFrame(() => { scrim.classList.add('open'); sheet.classList.add('open'); });
   document.body.style.overflow = 'hidden';
 }
@@ -739,10 +743,11 @@ function closeSheet(instant = false) {
 function confirmSheet(message, okLabel, onOk, danger = true) {
   openSheet(() => ({
     title: 'Are you sure?',
-    body: h('p', { text: message, class: 'muted' }),
+    body: h('div', {}, h('p', { text: message, class: 'muted' }), danger ? h('p', { class: 'small', text: `Press and hold ${okLabel} to confirm.` }) : null),
     foot: h('div', { class: 'grid2' },
       h('button', { class: 'btn', text: 'Cancel', onclick: () => closeSheet() }),
-      h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, text: okLabel, onclick: () => { closeSheet(); onOk(); } }),
+      danger ? holdToConfirm(h('button', { class: 'btn danger', text: okLabel }), () => { closeSheet(); onOk(); })
+        : h('button', { class: 'btn primary', text: okLabel, onclick: () => { closeSheet(); onOk(); } }),
     ),
   }), { short: true });
 }
@@ -1195,7 +1200,8 @@ function scanTab() {
       refreshScanned(cached);
       return;
     }
-    put(msg, h('div', { class: 'note', text: `Looking up ${c}…` }));
+    put(msg, h('div', { class: 'bones', role: 'status', 'aria-label': `Looking up ${c}` }, h('i', { style: { width: '70%' } }), h('i', { style: { width: '45%' } }), h('i', { style: { height: '44px' } })));
+    lookBtn.classList.add('working');
     try {
       const food = await lookupBarcode(c);
       if (!alive) return;
@@ -1204,6 +1210,8 @@ function scanTab() {
         store.saveCustomFood(state, food);
         persist();
         sheetGo(() => portionView(food, {}));
+        const shown = document.querySelector('#sheet-root .sheet-body');
+        if (shown) { shown.classList.add('reveal'); setTimeout(() => shown.classList.remove('reveal'), 700); }
         toast(`Saved ${food.name} to your foods. Search for it any time.`);
       } else {
         put(msg, 
@@ -1222,8 +1230,9 @@ function scanTab() {
       );
     }
   }
-  lookBtn.addEventListener('click', () => handle(code.value));
-  code.addEventListener('keydown', (e) => { if (e.key === 'Enter') handle(code.value); });
+  const look = (v) => handle(v).finally(() => lookBtn.classList.remove('working'));
+  lookBtn.addEventListener('click', () => look(code.value));
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter') look(code.value); });
 
   async function begin() {
     if (inFrame) {
@@ -1236,7 +1245,7 @@ function scanTab() {
       return;
     }
     status.textContent = 'Point at a barcode';
-    stop = await startScanner(video, (c) => { status.textContent = `Got ${c}`; handle(c); }, (m) => { status.textContent = 'Camera unavailable'; put(msg, h('div', { class: 'note warn', text: m })); });
+    stop = await startScanner(video, (c) => { status.textContent = `Got ${c}`; look(c); }, (m) => { status.textContent = 'Camera unavailable'; put(msg, h('div', { class: 'note warn', text: m })); });
     if (!alive && stop) { stop(); return; }
     torch = torchFor(video);
     torchBtn.hidden = !torch;
@@ -2260,7 +2269,7 @@ function applyAppearance() {
   const sport = getSport(state.settings.sport);
   document.documentElement.setAttribute('data-sport', sport.key);
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.setAttribute('content', sport.color);
+  if (meta) meta.setAttribute('content', sport.key === 'classic' ? (theme === 'light' ? '#0f2a43' : '#2c2e32') : sport.color);
   const bar = document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]');
   if (bar) bar.setAttribute('content', 'black-translucent');
 }
@@ -2298,6 +2307,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 route();
+watchPills();
 stats.opened(todayISO(), { homeScreen: inHomeScreenApp });
 countFood();
 

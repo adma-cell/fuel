@@ -95,6 +95,7 @@ async function swipe(sel, dy, ms = 150) {
   }, { sel, dy, ms });
   await page.waitForTimeout(400);
 }
+const hold = (loc) => loc.click({ delay: 1050 });
 const sheetOpen = () => page.evaluate(() => !!document.querySelector('#sheet-root .sheet.open'));
 const closeSheet = async () => { await page.locator('.sheet .icon-btn[aria-label="Close"]').click(); await page.waitForTimeout(350); };
 
@@ -629,7 +630,7 @@ try {
     await page.reload();
     await page.click('a[data-tab=me]');
     await page.setInputFiles('#import-file', file);
-    await page.locator('.sheet .btn', { hasText: 'Replace' }).click();
+    await hold(page.locator('.sheet .btn', { hasText: 'Replace' }));
     await page.waitForTimeout(300);
     assert.equal((await state()).entries.length, count);
     writeFileSync('/tmp/fuel-bad.json', '{"nope":true}');
@@ -706,6 +707,26 @@ try {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForTimeout(200);
     assert.equal(await attr('theme'), 'light', 'follows the phone setting live');
+  });
+
+  await step('motion: gliding tabs, switches and water', async () => {
+    await page.click('a[data-tab=me]');
+    await page.click('[data-theme-opt=dark]');
+    await page.waitForTimeout(500);
+    const off = await page.evaluate(() => [...document.querySelectorAll('.seg')].map((g) => {
+      const a = g.querySelector('button.on').getBoundingClientRect(), b = g.querySelector('.pill-bg').getBoundingClientRect();
+      return Math.abs(a.left - b.left) + Math.abs(a.right - b.right);
+    }));
+    assert.ok(off.length > 3 && off.every((v) => v < 2), `pill sits under the chosen tab: ${off}`);
+    await page.click('[data-theme-opt=light]');
+    await page.click('a[data-tab=today]');
+    await page.locator('.tank path').waitFor({ state: 'attached' });
+    const top = () => page.evaluate(() => Number(document.querySelector('.tank path').getAttribute('d').match(/L0 (-?[\d.]+)/)[1]));
+    const before = await top();
+    await page.click('[aria-label="Add a glass"]');
+    await page.waitForTimeout(2600);
+    assert.ok(await top() < before, 'water level went up');
+    await page.click('[aria-label="Remove a glass"]');
   });
 
   await step('BSD school lunch: Today card, add tray, full menu', async () => {
@@ -968,7 +989,11 @@ try {
   await step('erase all data returns to onboarding', async () => {
     await page.click('a[data-tab=me]');
     await page.locator('.btn.danger', { hasText: 'Erase all data' }).click();
-    await page.locator('.sheet .btn.danger', { hasText: 'Erase everything' }).click();
+    await page.locator('.sheet .btn.danger', { hasText: 'Erase everything' }).click({ delay: 200 });
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.gauge, #appearance').count() > 0, true, 'a quick tap does not erase');
+    assert.match(await page.locator('.sheet .btn.hold').innerText(), /Keep holding/);
+    await hold(page.locator('.sheet .btn.danger.hold'));
     await page.getByText('Tell me about you').waitFor();
   });
 

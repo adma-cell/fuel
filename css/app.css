@@ -4,7 +4,7 @@
 /* ---------- the look: Classic, or one set of colors per sport ----------
    hero = the big color block, fill = main buttons, paper/night = page in light/dark,
    deep/pale = links and bars in light/dark */
-:root { --hero: #ffffff; --hero-ink: #18221d; --band: #1c8256; --band-ink: #ffffff; --fill: #1c8256; --fill-ink: #ffffff; --quick: #f28c28; --quick-ink: #18221d; --paper: #f8faf8; --night: #121614; --deep: #197a4f; --pale: #4cc38a; --stone: #59655f; --ring: #1f8a5b; }
+:root { --hero: #bfe0f5; --hero-ink: #0f2a43; --fill: #0f2a43; --fill-ink: #ffffff; --paper: #f7fafc; --night: #1b1c1f; --deep: #1c5683; --pale: #dfe1dd; --stone: #54677a; }
 :root[data-sport="hockey"] { --hero: #17409a; --hero-ink: #ffffff; --fill: #cf1f36; --fill-ink: #ffffff; --paper: #edf3f7; --night: #0a1735; --deep: #17409a; --pale: #a9c4f7; --stone: #55637a; }
 :root[data-sport="soccer"] { --hero: #2a7433; --hero-ink: #ffffff; --fill: #ffd21f; --fill-ink: #161616; --paper: #f4f6ef; --night: #0d2412; --deep: #2a7433; --pale: #b4e0a4; --stone: #5c6654; }
 :root[data-sport="basketball"] { --hero: #e0954f; --hero-ink: #2a1206; --fill: #4a210b; --fill-ink: #ffe9d2; --paper: #fcf5ec; --night: #24120a; --deep: #94440f; --pale: #f2b27c; --stone: #715c4b; }
@@ -440,17 +440,53 @@ input, select, textarea, .note, .share-box { border-radius: 6px; }
 .hero-band .gauge:not(.field) + .gauge-stats { margin-top: 10px; }
 .hero .logo { color: inherit; }
 
-/* ---------- Classic: light canvas, white cards, emerald and tangerine ---------- */
-:root[data-sport="classic"][data-theme="light"] { --text: #18221d; --protein: #1f8a5b; --carbs: #2d8cff; --fat: #e5a93b; }
-:root[data-sport="classic"][data-theme="dark"] { --hero: #1a201d; --hero-ink: #f1f5f2; --band: #1a201d; --band-ink: #f1f5f2; --fill: #4cc38a; --fill-ink: #0d1a14; --ring: #4cc38a; --protein: #4cc38a; --carbs: #7ab4ff; --fat: #e8bd6a; }
-:root:not([data-sport="classic"]) { --band: var(--hero); --band-ink: var(--hero-ink); --quick: var(--fill); --quick-ink: var(--fill-ink); --ring: var(--hero-ink); }
+/* ---------- Classic: sky and navy by day, charcoal and light gray by night ---------- */
+:root { --band: var(--hero); --band-ink: var(--hero-ink); --quick: var(--fill); --quick-ink: var(--fill-ink); --ring: var(--hero-ink); --ring-over: #b4530a; --water: #2d78b8; }
+:root[data-sport="classic"][data-theme="light"] { --text: #0f2a43; }
+:root[data-sport="classic"][data-theme="dark"] { --hero: #2c2e32; --hero-ink: #e6e8e4; --fill: #dfe1dd; --fill-ink: #232528; --ring-over: #e5a93b; }
+:root[data-theme="dark"] { --water: #5aa5dc; }
 .tabbar .fab, .btn.sm.primary { background: var(--quick); color: var(--quick-ink); }
 .hero { background: var(--band); color: var(--band-ink); }
-/* color behind the iPhone clock, so its white text shows on every screen */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--safe-t); background: var(--band); z-index: 30; }
-[data-sport="classic"] .hero-band .topbar { background: var(--band); color: var(--band-ink); margin: calc(-12px - var(--safe-t)) -16px 14px; padding: calc(12px + var(--safe-t)) 16px 10px; }
-[data-sport="classic"] .hero-band .topbar .btn { border-color: currentColor; }
-[data-sport="classic"] .hero-band .macro .bar { height: 9px; }
-[data-sport="classic"] .hero-band .macro .bar i { background: var(--macro) !important; }
-[data-sport="classic"] #app .card.meal { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin-bottom: 10px; }
-[data-sport="classic"] .meals-bar { margin-bottom: 10px; }
+/* color behind the iPhone clock. Dark enough for its white text on every look */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--safe-t); background: var(--strip, var(--band)); z-index: 30; }
+:root[data-sport="classic"][data-theme="light"] { --strip: #0f2a43; }
+
+/* ---------- motion ---------- */
+/* toggle squash: the knob stretches as it slides, then lands round */
+.toggle-row input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 48px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--stone) 55%, var(--paper)); cursor: pointer; transition: background 0.2s; }
+.toggle-row input[type="checkbox"]::before { content: ""; position: absolute; top: 3px; left: 3px; right: 23px; bottom: 3px; border-radius: 11px; background: #fff; transition: left 0.34s cubic-bezier(.3,1.5,.5,1), right 0.18s ease-out; }
+.toggle-row input[type="checkbox"]:checked { background: var(--accent); }
+.toggle-row input[type="checkbox"]:checked::before { left: 23px; right: 3px; transition: right 0.34s cubic-bezier(.3,1.5,.5,1), left 0.34s 0.07s cubic-bezier(.3,1.3,.5,1); }
+.toggle-row:active input[type="checkbox"]:not(:checked)::before { right: 16px; }
+.toggle-row:active input[type="checkbox"]:checked::before { left: 16px; }
+:root[data-theme="dark"] .toggle-row input[type="checkbox"]:checked::before { background: var(--night); }
+
+/* tab pill glide (js/motion.js moves the pill) */
+.seg { position: relative; }
+.seg .pill-bg { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; background: var(--text); }
+.seg button { position: relative; transition: color 0.2s; }
+.seg:has(.pill-bg) button.on { background: none; }
+
+/* hold to confirm */
+.btn.hold { position: relative; overflow: hidden; touch-action: none; -webkit-touch-callout: none; border-color: var(--over); }
+.hold .hold-fill { position: absolute; inset: 0; background: var(--over); opacity: 0.32; transform: scaleX(0); transform-origin: left; transition: transform 0.3s ease-out; }
+.hold.holding .hold-fill { transform: scaleX(1); transition: transform var(--hold) linear; }
+.hold span { position: relative; color: var(--text); }
+
+/* sheets grow out of the button you tapped */
+.sheet.grow { transform-origin: var(--ox) var(--oy); animation: grow 0.34s cubic-bezier(.2,.85,.25,1); }
+@keyframes grow { from { transform: scale(0.14); opacity: 0; border-radius: 60px; } 45% { opacity: 1; } to { transform: none; border-radius: 10px 10px 0 0; } }
+
+/* water sloshes, then settles */
+.tank { position: relative; flex: 1; height: 72px; border: 2px solid var(--line); border-top: 0; border-radius: 4px 4px 14px 14px; overflow: hidden; }
+.tank svg { display: block; width: 100%; height: 100%; } .tank path { fill: var(--water); }
+
+/* barcode lookup: the button becomes the bar, and the shimmer wipes into the real food */
+.btn.working { position: relative; overflow: hidden; color: transparent; pointer-events: none; }
+.btn.working::after { content: ""; position: absolute; left: 12px; right: 12px; top: calc(50% - 3px); height: 6px; background: linear-gradient(90deg, var(--accent) 40%, transparent 0) 0 0 / 250% 100%; animation: run 1s linear infinite; }
+@keyframes run { from { background-position: 100% 0; } to { background-position: -66% 0; } }
+.bones { display: grid; gap: 10px; } .bones i { display: block; height: 18px; border-radius: 4px; background: linear-gradient(100deg, var(--card-2) 40%, var(--line) 50%, var(--card-2) 60%) 0 0 / 300% 100%; animation: shine 1.2s linear infinite; }
+@keyframes shine { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+.reveal { -webkit-mask: linear-gradient(100deg, #000 42%, rgba(0,0,0,.15) 50%) 100% 0 / 300% 100%; mask: linear-gradient(100deg, #000 42%, rgba(0,0,0,.15) 50%) 100% 0 / 300% 100%; animation: reveal 0.6s ease-out both; }
+@keyframes reveal { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .reveal { -webkit-mask: none; mask: none; } .sheet.grow { animation: none; } }

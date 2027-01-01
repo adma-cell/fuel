@@ -10,6 +10,7 @@ const FILES = [
   './js/units.js',
   './js/store.js',
   './js/sports.js',
+  './js/motion.js',
   './fonts/archivo.woff2',
   './js/config.js',
   './js/stats.js',
