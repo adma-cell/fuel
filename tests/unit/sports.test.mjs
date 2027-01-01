@@ -11,8 +11,8 @@ test('every look has readable text', () => {
     const sel = s.key === 'classic' ? ':root { --hero' : `:root[data-sport="${s.key}"] { --hero`;
     const row = css.split('\n').find((l) => l.startsWith(sel));
     const v = Object.fromEntries([...row.matchAll(/--([a-z-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
-    assert.equal(v.hero, s.color, s.key);
-    for (const [a, b] of [['hero', 'hero-ink'], ['fill', 'fill-ink'], ['paper', 'deep'], ['paper', 'stone'], ['night', 'pale']]) {
+    assert.equal(v.band || v.hero, s.color, s.key);
+    for (const [a, b] of [...(v.band ? [['band', 'band-ink'], ['quick', 'quick-ink']] : []), ['hero', 'hero-ink'], ['fill', 'fill-ink'], ['paper', 'deep'], ['paper', 'stone'], ['night', 'pale']]) {
       assert.ok(contrast(v[a], v[b]) >= 4.5, `${s.key} ${a}/${b} ${contrast(v[a], v[b]).toFixed(2)}`);
     }
   }

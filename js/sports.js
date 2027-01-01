@@ -11,7 +11,7 @@ const path = (d, stroke, w = 2, fill = 'none') => ['path', { d, fill, stroke, 's
 const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
 
 export const SPORTS = [
-  { key: 'classic', label: 'Classic', color: '#122b1e' },
+  { key: 'classic', label: 'Classic', color: '#1c8256' },
   {
     key: 'hockey', label: 'Hockey', color: '#17409a', path: [[28, 75], [292, 75]],
     surface: [

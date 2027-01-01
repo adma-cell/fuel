@@ -4,7 +4,7 @@
 /* ---------- the look: Classic, or one set of colors per sport ----------
    hero = the big color block, fill = main buttons, paper/night = page in light/dark,
    deep/pale = links and bars in light/dark */
-:root { --hero: #122b1e; --hero-ink: #efe6ad; --fill: #efe6ad; --fill-ink: #122b1e; --paper: #f4f5f2; --night: #0c1d14; --deep: #2a5a3e; --pale: #efe6ad; --stone: #6b635a; }
+:root { --hero: #ffffff; --hero-ink: #18221d; --band: #1c8256; --band-ink: #ffffff; --fill: #1c8256; --fill-ink: #ffffff; --quick: #f28c28; --quick-ink: #18221d; --paper: #f8faf8; --night: #121614; --deep: #197a4f; --pale: #4cc38a; --stone: #59655f; --ring: #1f8a5b; }
 :root[data-sport="hockey"] { --hero: #17409a; --hero-ink: #ffffff; --fill: #cf1f36; --fill-ink: #ffffff; --paper: #edf3f7; --night: #0a1735; --deep: #17409a; --pale: #a9c4f7; --stone: #55637a; }
 :root[data-sport="soccer"] { --hero: #2a7433; --hero-ink: #ffffff; --fill: #ffd21f; --fill-ink: #161616; --paper: #f4f6ef; --night: #0d2412; --deep: #2a7433; --pale: #b4e0a4; --stone: #5c6654; }
 :root[data-sport="basketball"] { --hero: #e0954f; --hero-ink: #2a1206; --fill: #4a210b; --fill-ink: #ffe9d2; --paper: #fcf5ec; --night: #24120a; --deep: #94440f; --pale: #f2b27c; --stone: #715c4b; }
@@ -439,3 +439,18 @@ input, select, textarea, .note, .share-box { border-radius: 6px; }
 .hero-band .datenav .label small { font-size: 13px; }
 .hero-band .gauge:not(.field) + .gauge-stats { margin-top: 10px; }
 .hero .logo { color: inherit; }
+
+/* ---------- Classic: light canvas, white cards, emerald and tangerine ---------- */
+:root[data-sport="classic"][data-theme="light"] { --text: #18221d; --protein: #1f8a5b; --carbs: #2d8cff; --fat: #e5a93b; }
+:root[data-sport="classic"][data-theme="dark"] { --hero: #1a201d; --hero-ink: #f1f5f2; --band: #1a201d; --band-ink: #f1f5f2; --fill: #4cc38a; --fill-ink: #0d1a14; --ring: #4cc38a; --protein: #4cc38a; --carbs: #7ab4ff; --fat: #e8bd6a; }
+:root:not([data-sport="classic"]) { --band: var(--hero); --band-ink: var(--hero-ink); --quick: var(--fill); --quick-ink: var(--fill-ink); --ring: var(--hero-ink); }
+.tabbar .fab, .btn.sm.primary { background: var(--quick); color: var(--quick-ink); }
+.hero { background: var(--band); color: var(--band-ink); }
+/* color behind the iPhone clock, so its white text shows on every screen */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--safe-t); background: var(--band); z-index: 30; }
+[data-sport="classic"] .hero-band .topbar { background: var(--band); color: var(--band-ink); margin: calc(-12px - var(--safe-t)) -16px 14px; padding: calc(12px + var(--safe-t)) 16px 10px; }
+[data-sport="classic"] .hero-band .topbar .btn { border-color: currentColor; }
+[data-sport="classic"] .hero-band .macro .bar { height: 9px; }
+[data-sport="classic"] .hero-band .macro .bar i { background: var(--macro) !important; }
+[data-sport="classic"] #app .card.meal { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin-bottom: 10px; }
+[data-sport="classic"] .meals-bar { margin-bottom: 10px; }

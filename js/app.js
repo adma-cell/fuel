@@ -293,8 +293,8 @@ const logoMark = () => h('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' },
   h('path', { d: 'M12.5 46 A24 24 0 1 1 51.5 46', fill: 'none', stroke: 'currentColor', 'stroke-width': 8 }),
   h('path', { d: 'M28 42 L46 18 L36 46 Z', fill: 'currentColor' }));
 const classicPic = () => h('svg', { viewBox: '0 0 320 150', 'aria-hidden': 'true' },
-  h('path', { d: 'M87 130 A84 84 0 1 1 233 130', fill: 'none', stroke: '#efe6ad', opacity: 0.25, 'stroke-width': 18 }),
-  h('path', { d: 'M87 130 A84 84 0 0 1 146 5.2', fill: 'none', stroke: '#efe6ad', 'stroke-width': 18 }));
+  h('path', { d: 'M87 130 A84 84 0 1 1 233 130', fill: 'none', stroke: '#ffffff', opacity: 0.25, 'stroke-width': 18 }),
+  h('path', { d: 'M87 130 A84 84 0 0 1 146 5.2', fill: 'none', stroke: '#ffffff', 'stroke-width': 18 }));
 // Draw one of the shapes listed in sports.js
 const shapes = (list) => list.map(([tag, attrs]) => h(tag, attrs));
 const shapeSvg = (sport, kids = []) => h('svg', { class: 'surface', viewBox: `0 0 ${FIELD_W} ${FIELD_H}`, 'aria-hidden': 'true' }, shapes(sport.surface), kids);
@@ -342,7 +342,7 @@ function gauge(eaten, target) {
   if (sport.surface) return fieldGauge(sport, eaten, target);
   const pct = target > 0 ? eaten / target : 0;
   const left = target - eaten;
-  const color = pct >= 1 ? '#ff8a80' : pct >= 0.85 ? '#f2b04a' : 'var(--hero-ink)';
+  const color = pct > 1 ? 'var(--fat)' : 'var(--ring)';
   const cx = 160, cy = 160, r = 130;
   const pt = (deg, rad = r) => {
     const a = (deg * Math.PI) / 180;
@@ -394,7 +394,7 @@ function macroBar(label, val, goal, color) {
   const pct = goal ? Math.min(100, (val / goal) * 100) : 0;
   return h('div', { class: 'macro' },
     h('div', { class: 'lbl', text: label }),
-    h('div', { class: 'bar' }, h('i', { style: { width: `${pct}%`, background: color } })),
+    h('div', { class: 'bar', style: `--macro: ${color}` }, h('i', { style: { width: `${pct}%`, background: color } })),
     h('div', { class: 'val num' }, `${fmt(val)}`, h('span', { class: 'muted', text: ` / ${goal} g` })),
   );
 }
@@ -1791,7 +1791,7 @@ function weekBars(dates, intake, target) {
       const v = intake[d] || 0;
       const x = pad + i * bw + bw * 0.2;
       return h('g', {},
-        h('rect', { x, y: y(v), width: bw * 0.6, height: Math.max(0, H - 18 - y(v)), rx: 4, fill: v > target * 1.05 ? 'var(--over)' : v > target ? 'var(--warn)' : v ? 'var(--protein)' : 'var(--card-2)' }),
+        h('rect', { x, y: y(v), width: bw * 0.6, height: Math.max(0, H - 18 - y(v)), rx: 4, fill: v > target * 1.05 ? 'var(--fat)' : v ? 'var(--protein)' : 'var(--card-2)' }),
         h('text', { x: x + bw * 0.3, y: H - 4, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)', text: parseISO(d).toLocaleDateString('en-US', { weekday: 'narrow' }) }),
       );
     }),
